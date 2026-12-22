@@ -1,7 +1,41 @@
-# v0.1.0 测试记录
+# Verification and release evidence
 
-- 实际用 @deepseek-ai/dsh 0.3.0-rc.4 的 web --patch 加载 plugin.mjs，打印三个注册工具和两个服务地址。另用真实 defineTool 与模拟上下文直接测试三个工具执行、模型提案暂存且不会替代已保存图。
-- 无头 Chromium 测试了画板选择参数、断开重连、添加节点、拖线、JSON 提交和接受、运行预检、启动、取回 FASTA 并核实包含 v1。画板预览.png 为测试时截图。
-- 本机和回环 OpenSSH 使用临时测试密钥，双组学 8 节点执行完成，5 对，r=0.95692。蛋白模板完成。故意要求 50 对产生 match 失败并阻断下游。验证拒绝缺少确认凭据、旧版本提案、重复提交、循环、端口错配、未知工具和未知参数。服务器主机与 SSH 进程在同一隔离环境，未用真实远程 GPU。
-- 使用 Open Babel wheel 3.1.1.23 完成两条 SMILES 转换，Gemmi 0.7.5 合成测试返回距离 3/5/7 Å。Foldseek 与 SeqKit 仅检查了定义，没有在此环境运行。没有使用付费密钥，AI 请求以模拟提案和工具调用验收，真实模型的输出质量、费用和连通性未测。
-- 可重复执行 node --test tests/workflow.test.mjs。已安装宿主后另执行 TEST_DSH=1 node --test tests/plugin.test.mjs。外部适配器测试需要 PATH 中有 obabel 和 helix-pocket，且后者对应环境可导入 gemmi，然后执行 TEST_ADAPTERS=1 node --test tests/adapters.test.mjs。测试中的 TEST_SSH 只用于同机回环且要求共享临时目录，不要将其用作跨主机验收。真实远程请在网页上按 README 的预检和取回流程检查。
+## Scope of the 0.2.0 checks
+
+Real code execution was exercised on this Windows machine against the **standalone** workbench and its Python worker. A simulated DSH host exercised the tool surface, sharing, and review flow. A real DSH desktop sidebar was also exercised separately for the 0.2.0 UI changes. The release does not claim an end-to-end live DSH model response or a production-scale research workload.
+
+## Checks reproduced on this Windows release machine
+
+```powershell
+node --test tests/editor.test.mjs tests/bridge.test.mjs
+# 6 tests, 6 passed, 0 failed
+```
+
+- Template graphs, required dependencies, narrow overview checks, branch removal, and inspector type/cycle avoidance.
+- Bridge owner authorization and DSH origin checks, non-editor method denial, stale revision rejection, and proposal dismissal/application.
+- `node build.mjs` rebuilt `client.js` with no diff from the committed file.
+
+The recorded live 0.2.0 desktop check covered opening the sidebar, adding a tool, connecting files, editing and undoing, saving a revision, a new isolated data copy opening with a sanitized template, switching to English, and reopening a pre-existing tab without showing stale UI. Those checks ran separately in the real DSH Web window and do not substitute for the assertions in this repository.
+
+## Platform-dependent tests
+
+- `node --test tests/workflow.test.mjs` **passed its graph validation cases** (typed connections, cycle detection, required ports, forbidden values, parameter validation) on Windows. Its end-to-end demo reached preflight/run then returned `任务未完成，请检查节点与执行环境`: the two-omics adapter invokes GNU `sort` options on Windows, where the available `sort.exe` is different. `python3` also resolves to the Microsoft Store alias rather than a working Python. Use a Linux host with GNU sort and a PATH-resolvable Python 3 (or set a working Python executable in the profile). Do not treat the Windows end-to-end check as a pass.
+- The recorded 0.2.0 real execution on a Linux environment passed all 8 methods of the built-in two-omics flow with 5 shared pairs, Pearson *r* = 0.95692, including failure/downstream blocking, stale approval refusal, correct export, and history. That is prior release evidence, not a rerun from this checkout.
+
+## Requires an installed DSH test host
+
+These tests cannot run from a plain Node checkout without the matching installed DSH dependencies. They are not reported as passing here.
+
+```powershell
+$env:TEST_DSH = '1'
+node --test tests/plugin.test.mjs
+
+$env:TEST_DSH_MANIFEST = 'C:\path\to\dsh-profile\package.json'
+node --test tests/bridge-rpc.test.mjs
+```
+
+`TEST_DSH_MANIFEST` must point to a manifest (or equivalent) that can `createRequire(...)('@deepseek-ai/cordis')` and resolve the DSH webserver/client connection packages. It is one-time evidence of compatibility with the installed DSH. Real external adapters require separately installed programs; `TEST_ADAPTERS=1` only applies once those adapters are registered and verified.
+
+## Claim boundaries
+
+Synthetic input is not a biological conclusion. The Open Babel, Foldseek, Gemmi, and SeqKit adapters require the corresponding local tools and registered inputs. A model-generated proposal is never automatically accepted or run. HelixFlow does not add containers, RBAC, remote cancellation, or a general job queue.
