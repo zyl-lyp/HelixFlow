@@ -70,19 +70,14 @@
     "sort": {
       "title": "样本排序",
       "cat": "通用",
-      "desc": "GNU sort · 按样本 ID 排序无表头 TSV",
+      "desc": "按样本 ID 字典序排序无表头 TSV · 跨平台确定性",
       "inputs": {
         "pairs": "pairs"
       },
       "outputs": {
         "pairs": "pairs"
       },
-      "argv": [
-        "sort",
-        "-k1,1",
-        "{in.pairs}"
-      ],
-      "stdout": "pairs"
+      "builtin": "sortPairs"
     },
     "report": {
       "title": "汇总报告",
@@ -263,6 +258,282 @@
           "default": "8"
         }
       }
+    },
+    "riffDesign": {
+      "title": "Riff-Diff · 搭建设计计划",
+      "cat": "蛋白设计",
+      "desc": "校验仓库变量并写出六个阶段的运行计划；不调用 RFdiffusion，也不启动 GPU 任务",
+      "inputs": {
+        "theozyme": "pdb",
+        "input": "designConfig"
+      },
+      "outputs": {
+        "plan": "riffPlan"
+      },
+      "builtin": "riffDesign",
+      "params": {
+        "repo": {
+          "label": "Riff-Diff 代码目录（含 examples/inputs/in.json）",
+          "kind": "path",
+          "default": "/opt/riff_diff_protflow",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "python": {
+          "label": "ProtFlow 的 Python 解释器",
+          "kind": "command",
+          "default": "python3",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "out": {
+          "label": "运行根目录（须为绝对路径）",
+          "kind": "path",
+          "default": "/tmp/helixflow-riffdiff",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "jobstarter": {
+          "label": "调度方式 · 上游默认 SbatchArray 需要 SLURM",
+          "choices": [
+            "Local",
+            "SbatchArray"
+          ],
+          "default": "Local"
+        },
+        "gpus": {
+          "label": "并行 GPU 上限（作用于上游调度参数）",
+          "min": 1,
+          "max": 64,
+          "default": 1
+        }
+      }
+    },
+    "riffMotifs": {
+      "title": "Riff-Diff · 基序库",
+      "cat": "蛋白设计",
+      "desc": "生成 create_fragment_library.py 的下一阶段计划并交接配置；不运行构象搜索",
+      "inputs": {
+        "plan": "riffPlan"
+      },
+      "outputs": {
+        "library": "riffPlan"
+      },
+      "builtin": "riffMotifs",
+      "params": {
+        "rotatable": {
+          "label": "旋转异构体搜索半径 (Å)",
+          "min": 0,
+          "max": 12,
+          "default": 0
+        },
+        "allowApprox": {
+          "label": "兼容 GLU/ASN/VAL 等近似侧链",
+          "checkbox": true,
+          "default": false
+        }
+      }
+    },
+    "riffScreen": {
+      "title": "Riff-Diff · 扩散筛选",
+      "cat": "蛋白设计",
+      "desc": "把基序库交给 RFdiffusion 筛选阶段的运行计划；不运行筛选",
+      "inputs": {
+        "library": "riffPlan"
+      },
+      "outputs": {
+        "screened": "riffPlan"
+      },
+      "builtin": "riffScreen",
+      "params": {
+        "backboneLength": {
+          "label": "每次扩散的蛋白总长度（含基序、连接区与侧翼）",
+          "min": 40,
+          "max": 1000,
+          "default": 200
+        }
+      }
+    },
+    "riffRefine": {
+      "title": "Riff-Diff · 迭代精修",
+      "cat": "蛋白设计",
+      "desc": "把筛选候选交给迭代精修阶段的运行计划；不运行循环精修",
+      "inputs": {
+        "screened": "riffPlan"
+      },
+      "outputs": {
+        "refined": "riffPlan"
+      },
+      "builtin": "riffRefine",
+      "params": {
+        "cycles": {
+          "label": "精修循环数（上游默认 5）",
+          "min": 1,
+          "max": 20,
+          "default": 1
+        }
+      }
+    },
+    "riffEvaluate": {
+      "title": "Riff-Diff · AF2 评估",
+      "cat": "蛋白设计",
+      "desc": "把精修候选交给 AF2 评估阶段的运行计划；不运行评估",
+      "inputs": {
+        "refined": "riffPlan"
+      },
+      "outputs": {
+        "evaluated": "riffPlan"
+      },
+      "builtin": "riffEvaluate",
+      "params": {
+        "repack": {
+          "label": "AttnPacker 侧链重排",
+          "checkbox": true,
+          "default": false
+        }
+      }
+    },
+    "riffDiversify": {
+      "title": "Riff-Diff · 序列多样化",
+      "cat": "蛋白设计",
+      "desc": "把已评估候选交给序列多样化阶段的运行计划；不运行多样化",
+      "inputs": {
+        "evaluated": "riffPlan"
+      },
+      "outputs": {
+        "variants": "riffPlan"
+      },
+      "builtin": "riffDiversify",
+      "params": {
+        "sequences": {
+          "label": "每个输入结构生成的序列数（上游默认 50）",
+          "min": 1,
+          "max": 1000,
+          "default": 2
+        }
+      }
+    },
+    "complexIntake": {
+      "title": "清点与校验预测清单",
+      "category": "复合物证据筛选",
+      "cat": "复合物证据筛选",
+      "desc": "读取预测清单 TSV；校验 ID 唯一性、绝对路径、结构格式与置信度文件；输出结构化清单。只清点，不解释任何模型分数。",
+      "inputs": {
+        "manifest": "predictionManifest"
+      },
+      "outputs": {
+        "manifest": "complexManifest",
+        "summary": "text"
+      },
+      "builtin": "complexIntake",
+      "params": {}
+    },
+    "substrateQC": {
+      "title": "检查底物化学与配体身份",
+      "category": "复合物证据筛选",
+      "cat": "复合物证据筛选",
+      "desc": "RDKit 从显式参考 SMILES 计算分子式与质量；Gemmi 定位预测结构配体，按共价半径重建连接图并比对元素/连接/立体化学。PASS 才可进入 PLIP；未指定参考立体化学需复核。",
+      "inputs": {
+        "manifest": "complexManifest",
+        "library": "ligandLibrary"
+      },
+      "outputs": {
+        "chemistry": "ligandReport",
+        "report": "text"
+      },
+      "builtin": "substrateQC",
+      "params": {}
+    },
+    "confidenceQC": {
+      "title": "抽取预测器原生置信度",
+      "category": "复合物证据筛选",
+      "cat": "复合物证据筛选",
+      "desc": "从清单指定的 JSON/NPZ 原样抽取数值指标，优先保留 ranking_score/aggregate_score/confidence_score/iptm/ptm 等。仅在同一预测器内部比较；不补零，不臆测文件名。",
+      "inputs": {
+        "manifest": "complexManifest"
+      },
+      "outputs": {
+        "confidence": "confidenceReport",
+        "report": "text"
+      },
+      "builtin": "confidenceQC",
+      "params": {
+        "preferredKeys": {
+          "label": "主置信度键优先级（逗号分隔）",
+          "kind": "text",
+          "default": "ranking_score,aggregate_score,confidence_score,iptm,ptm",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "geometryQC": {
+      "title": "评价催化相关反应几何",
+      "category": "复合物证据筛选",
+      "cat": "复合物证据筛选",
+      "desc": "按 geometrySites 中每种酶显式配置的距离/角度/二面角选择器计算数值，并只在用户阈值内判 PASS；缺少规则或原子不冒充通过。不内置 GH78/GH106 阈值。",
+      "inputs": {
+        "manifest": "complexManifest",
+        "chemistry": "ligandReport",
+        "sites": "geometrySites"
+      },
+      "outputs": {
+        "geometry": "geometryReport",
+        "report": "text"
+      },
+      "builtin": "geometryQC",
+      "params": {}
+    },
+    "plipQC": {
+      "title": "PLIP 蛋白–配体相互作用",
+      "category": "复合物证据筛选",
+      "cat": "复合物证据筛选",
+      "desc": "仅对底物化学 PASS 的候选，清理结构为目标蛋白与目标配体后调用本机 PLIP；保存原始交互原子对、类型计数与日志。默认补氢；接触不是催化活性证明。",
+      "inputs": {
+        "manifest": "complexManifest",
+        "chemistry": "ligandReport"
+      },
+      "outputs": {
+        "interactions": "interactionReport",
+        "report": "text"
+      },
+      "builtin": "plipQC",
+      "params": {
+        "protonation": {
+          "label": "PLIP 质子化：add 自动补氢；as_is 保留已有氢",
+          "choices": [
+            "add",
+            "as_is"
+          ],
+          "default": "add"
+        },
+        "timeoutSec": {
+          "label": "每个结构 PLIP 超时（秒）",
+          "min": 10,
+          "max": 3600,
+          "default": 120
+        }
+      }
+    },
+    "selectComplex": {
+      "title": "逐对筛选暂定最佳结构",
+      "category": "复合物证据筛选",
+      "cat": "复合物证据筛选",
+      "desc": "整合底物化学、原生置信度、几何与 PLIP 证据：每酶–底物对先硬过滤，再在同预测器内提名，跨预测器给出可追溯的暂定推荐与人工复核提醒。",
+      "inputs": {
+        "manifest": "complexManifest",
+        "chemistry": "ligandReport",
+        "confidence": "confidenceReport",
+        "geometry": "geometryReport",
+        "interactions": "interactionReport"
+      },
+      "outputs": {
+        "selected": "complexSelection",
+        "ranking": "complexRanking",
+        "report": "text"
+      },
+      "builtin": "selectComplex",
+      "params": {}
     }
   },
   "datasets": {
@@ -303,6 +574,27 @@
       "title": "坐标测试件 · 合成",
       "type": "cif",
       "sample": "data_helix\nloop_\n_atom_site.group_PDB\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_entity_id\n_atom_site.label_seq_id\n_atom_site.pdbx_PDB_ins_code\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.occupancy\n_atom_site.B_iso_or_equiv\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\nATOM 1 C CA . GLY A 1 1 ? 3 0 0 1 20 1 A 1\nATOM 2 C CA . ALA A 1 2 ? 0 5 0 1 20 2 A 1\nATOM 3 C CA . LEU A 1 3 ? 0 0 7 1 20 3 A 1\nHETATM 4 C C1 . LIG B 2 . ? 0 0 0 1 20 101 A 1\n"
+    },
+    "riffTheozyme": {
+      "title": "Riff-Diff · 理论酶 PDB（待登记）",
+      "type": "pdb"
+    },
+    "riffConfig": {
+      "title": "Riff-Diff · 上游参数 JSON",
+      "type": "designConfig",
+      "sample": "{\"working_dir\":\"outputs\",\"theozyme_pdb\":\"inputs/5an7.pdb\",\"theozyme_resnums\":[\"A1083\",\"A1051\",\"A1110\",\"A1180\"],\"max_paths_per_ensemble\":1,\"ligands\":[\"A5001\"],\"add_equivalent_func_groups\":true,\"A1083\":{\"covalent_bonds\":\"NZ:A5001-C13\",\"rot_lig_clash_vdw_multiplier\":0.7}}\n"
+    },
+    "predictionManifest": {
+      "title": "复合物预测清单 · TSV（登记文件路径）",
+      "type": "predictionManifest"
+    },
+    "ligandLibrary": {
+      "title": "底物参考库 · SMILES TSV（登记文件路径）",
+      "type": "ligandLibrary"
+    },
+    "geometrySites": {
+      "title": "几何规则 · 酶专属阈值 JSON（登记文件路径）",
+      "type": "geometrySites"
     }
   }
 }

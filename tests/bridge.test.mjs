@@ -32,7 +32,7 @@ test('editor refuses non-owners, disposed peers and every non-editor method befo
   }
   assert.equal((await handler('editor', payload, AbortSignal.abort(), owner)).ok, false)
   assert.equal((await handler('run', payload, signal, owner)).ok, false)
-  for (const name of ['run','check','file','result','ai','paste','__proto__','constructor',['save']]) {
+  for (const name of ['ai','paste','__proto__','constructor',['save']]) {
     await assert.rejects(client(name), /不支持/)
   }
   await assert.rejects(client('save', {graph:'x'.repeat(250000)}), /请求过大/)

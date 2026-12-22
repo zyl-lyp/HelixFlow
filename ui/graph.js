@@ -1,6 +1,6 @@
 const hfCardW = 184, hfCardH = 94
 
-function arrange(graph) {
+function arrange(graph, direction='horizontal') {
   const byId = new Map(graph.nodes.map(n => [n.id, n])), levels = new Map(), visiting = new Set()
   function depth(n) {
     if (levels.has(n.id)) return levels.get(n.id)
@@ -19,7 +19,9 @@ function arrange(graph) {
   for (const n of graph.nodes) (columns[depth(n)] ??= []).push(n)
   const positions = new Map()
   columns.forEach((col, i) => col.forEach((n, j) => {
-    positions.set(n.id, { x: i * 252, y: (j - (col.length - 1) / 2) * 160 })
+    positions.set(n.id, direction === 'vertical'
+      ? { x: (j - (col.length - 1) / 2) * 222, y: i * 148 }
+      : { x: i * 252, y: (j - (col.length - 1) / 2) * 160 })
   }))
   return { ...graph, nodes: graph.nodes.map(n => ({ ...n, ...positions.get(n.id) })) }
 }
@@ -30,8 +32,13 @@ function fitView(graph, width, height, overview=false) {
   const xs = nodes.map(n => n.x || 0), ys = nodes.map(n => n.y || 0)
   const x = Math.min(...xs), y = Math.min(...ys)
   const w = Math.max(...xs) - x + hfCardW, hgt = Math.max(...ys) - y + hfCardH
-  const z = Math.max(overview ? .001 : width < 680 ? .78 : .56, Math.min(1.12, (width - 72) / w, (height - 148) / hgt))
+  const z = Math.max(overview ? .001 : width < 680 ? .28 : .48, Math.min(1.12, (width - 72) / w, (height - 148) / hgt))
   return { x: Math.max(28, (width - w * z) / 2) - x * z, y: Math.max(68, (height - hgt * z) / 2) - y * z, z }
+}
+
+// Panning is a viewport-only operation: graph coordinates, selection and revision stay untouched.
+function panView(view, dx, dy) {
+  return { ...view, x: view.x + dx, y: view.y + dy }
 }
 
 function hfInk(tool, type) {
@@ -65,12 +72,16 @@ function Glyph({ tool, type }) {
     h('svg', { width: 21, height: 21, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: shapes[key] || shapes.source })))
 }
 
-function Graph({ graph, setGraph, D, sel, select, edit, notify, view, setView, status }) {
-  const root = React.useRef(null), drag = React.useRef(null)
+function Graph({ graph, setGraph, D, sel, select, edit, notify, view, setView, status, vertical = false, onManualMove, panTool = false, setPanTool }) {
+  const root = React.useRef(null), drag = React.useRef(null), space = React.useRef(false)
   const [size, resize] = React.useState([900, 520]), [moving, move] = React.useState(null), [wire, link] = React.useState(null)
+  const [panning, setPanning] = React.useState(false), [spaceHeld, setSpaceHeld] = React.useState(false)
   const g = React.useMemo(() => graph.nodes.some(n => n.x == null || n.y == null) ? arrange(graph) : graph, [graph])
   const v = view || fitView(g, ...size), latest = React.useRef(null)
-  latest.current = { v, setView }
+  const panStop = React.useRef(null)
+  latest.current = { v, setView, panTool, setPanTool }
+  function stopPan() { panStop.current?.(); panStop.current = null }
+  React.useEffect(() => () => stopPan(), [])
   React.useEffect(() => {
     const el = root.current
     const observer = new ResizeObserver(() => resize([el.clientWidth, el.clientHeight]))
@@ -86,13 +97,27 @@ function Graph({ graph, setGraph, D, sel, select, edit, notify, view, setView, s
     el.addEventListener('wheel', wheel, { passive: false })
     return () => { observer.disconnect(); el.removeEventListener('wheel', wheel) }
   }, [])
-  React.useEffect(() => { link(null); move(null); drag.current = null }, [graph])
+  React.useEffect(() => { link(null); move(null); drag.current = null; setPanning(false); stopPan() }, [graph])
+  React.useEffect(() => {
+    if (!panTool) return
+    const doc = root.current.ownerDocument
+    const exit = e => {
+      if (e.key !== 'Escape') return
+      drag.current = null
+      setPanning(false)
+      stopPan()
+      latest.current.setPanTool(false)
+    }
+    doc.addEventListener('keydown', exit, true)
+    return () => doc.removeEventListener('keydown', exit, true)
+  }, [panTool])
   const nodes = g.nodes.map(n => moving?.id === n.id ? { ...n, ...moving } : n)
   const byId = new Map(nodes.map(n => [n.id, n]))
   const outputs = n => n.tool === 'source' ? { file: D.datasets[n.dataset].type } : D.tools[n.tool].outputs
   const inputs = n => D.tools[n.tool].inputs
   const at = (n, port, input) => {
     const ports = Object.keys(input ? inputs(n) : outputs(n))
+    if (vertical) return [n.x + hfCardW / 2 + (ports.indexOf(port) - (ports.length - 1) / 2) * 34, n.y + (input ? 0 : hfCardH)]
     return [n.x + (input ? 0 : hfCardW), n.y + hfCardH / 2 + (ports.indexOf(port) - (ports.length - 1) / 2) * 25]
   }
   function connect(from, target) {
@@ -113,9 +138,45 @@ function Graph({ graph, setGraph, D, sel, select, edit, notify, view, setView, s
     select(id)
   }
   function start(e) {
-    if (drag.current || e.button !== 0 || e.target.closest('[data-hf-edit]')) return
+    if (drag.current || (e.button !== 0 && e.button !== 1)) return
     const el = root.current, data = e.target.closest('[data-hf-in],[data-hf-out],[data-hf-node],[data-hf-edge]')?.dataset || {}
+    // The node settings button stays clickable in hand mode; every other canvas surface is draggable.
+    if (e.button === 0 && e.target.closest('[data-hf-edit]')) return
     el.focus({ preventScroll: true })
+    if (latest.current.panTool || space.current || e.button === 1) {
+      e.preventDefault()
+      drag.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, v: latest.current.v, pan: true }
+      setPanning(true)
+      // Track the gesture on the document too: zooming/panning rerenders the canvas and
+      // the pointer may cross a node or leave the viewport while the button is held.
+      stopPan()
+      const doc = el.ownerDocument
+      const onMove = ev => {
+        const d = drag.current
+        if (!d?.pan || d.pointer !== ev.pointerId) return
+        const dx = ev.clientX - d.x, dy = ev.clientY - d.y
+        if (Math.hypot(dx, dy) < 4) return
+        d.moved = true
+        latest.current.setView(panView(d.v, dx, dy))
+      }
+      const onEnd = ev => {
+        const d = drag.current
+        if (!d?.pan || d.pointer !== ev.pointerId) return
+        drag.current = null
+        setPanning(false)
+        stopPan()
+      }
+      const stop = () => {
+        doc.removeEventListener('pointermove', onMove, true)
+        doc.removeEventListener('pointerup', onEnd, true)
+        doc.removeEventListener('pointercancel', onEnd, true)
+      }
+      doc.addEventListener('pointermove', onMove, true)
+      doc.addEventListener('pointerup', onEnd, true)
+      doc.addEventListener('pointercancel', onEnd, true)
+      panStop.current = stop
+      return
+    }
     if (data.hfIn) return wire ? connect(wire, data.hfIn) : edit(data.hfIn.split('.')[0])
     if (data.hfEdge) return edit(data.hfEdge)
     let from = null
@@ -135,19 +196,21 @@ function Graph({ graph, setGraph, D, sel, select, edit, notify, view, setView, s
     const dx = e.clientX - d.x, dy = e.clientY - d.y
     if (!d.moved && Math.hypot(dx, dy) < 4) return
     d.moved = true
+    if (d.pan) return setView(panView(d.v, dx, dy))
     if (d.from) {
       const r = root.current.getBoundingClientRect()
       link({ ...d.from, end: [(e.clientX - r.left - v.x) / v.z, (e.clientY - r.top - v.y) / v.z] })
     } else if (d.n) {
       d.pos = { id: d.n.id, x: Math.round(d.n.x + dx / d.v.z), y: Math.round(d.n.y + dy / d.v.z) }
       move(d.pos)
-    } else setView({ ...d.v, x: d.v.x + dx, y: d.v.y + dy })
+    } else setView(panView(d.v, dx, dy))
   }
   function finish(e) {
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
     drag.current = null
     move(null)
+    if (d.pan) { setPanning(false); stopPan(); return }
     if (e.type !== 'pointerup') return link(null)
     if (d.from) {
       const target = root.current.ownerDocument.elementFromPoint(e.clientX, e.clientY)?.closest('[data-hf-in]')
@@ -156,16 +219,18 @@ function Graph({ graph, setGraph, D, sel, select, edit, notify, view, setView, s
     } else if (d.pos) {
       if (!view) setView(d.v)
       setGraph({ ...g, nodes: g.nodes.map(n => n.id === d.n.id ? { ...n, ...d.pos } : n) })
+      onManualMove?.(d.n.id, d.pos)
     } else if (!d.moved) select(d.n?.id || '')
   }
   const edges = []
   function edge(key, [x,y], [u,w], target, active) {
-    const span = Math.max(32, Math.abs(u - x) * .46), color = active ? 'var(--hf-accent)' : 'color-mix(in srgb,var(--hf-muted) 65%,var(--hf-line))'
-    const path = `M${x} ${y}C${x+span} ${y} ${u-span} ${w} ${u} ${w}`
+    const span = vertical ? Math.max(26, Math.abs(w - y) * .46) : Math.max(32, Math.abs(u - x) * .46)
+    const color = active ? 'var(--hf-accent)' : 'color-mix(in srgb,var(--hf-muted) 65%,var(--hf-line))'
+    const path = vertical ? `M${x} ${y}C${x} ${y+span} ${u} ${w-span} ${u} ${w}` : `M${x} ${y}C${x+span} ${y} ${u-span} ${w} ${u} ${w}`
     edges.push(h('g', { key, fill: 'none', stroke: color },
       target && h('path', { d: path, stroke: 'transparent', strokeWidth: 15, 'data-hf-edge': target, style: { pointerEvents: 'stroke', cursor: 'pointer' } }),
       h('path', { d: path, strokeWidth: active ? 2.5 : 1.8, strokeDasharray: target ? undefined : '5 4' }),
-      target && h('path', { d: `M${u-17} ${w-4}l7 4-7 4`, strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' })))
+      target && h('path', { d: vertical ? `M${u-4} ${w-17}l4 7 4-7` : `M${u-17} ${w-4}l7 4-7 4`, strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' })))
   }
   for (const n of nodes) for (const [port, ref] of Object.entries(n.inputs || {})) {
     const [id, p] = ref.split('.'), source = byId.get(id)
@@ -183,17 +248,20 @@ function Graph({ graph, setGraph, D, sel, select, edit, notify, view, setView, s
         const ref = n.id + '.' + p, selected = !input && wire?.id === n.id && wire.port === p
         const hint = (input ? t('输入 ', 'Input ') : t('输出 ', 'Output ')) + ref + ' · ' + typ
         const c = selected ? 'var(--hf-accent)' : input && !n.inputs?.[p] ? 'var(--dsw-alias-state-warn-primary)' : ink
+        const point = at(n, p, input)
         return h('button', { key: (input ? 'i' : 'o') + p, type: 'button', title: hint, 'aria-label': hint,
           [input ? 'data-hf-in' : 'data-hf-out']: ref, className: 'hf-graph-port',
           onClick: e => { if (!e.detail) input ? (wire ? connect(wire, ref) : edit(n.id)) : link({ id: n.id, port: p }) },
-          style: { position: 'absolute', top: at(n,p,input)[1] - n.y - 12, [input ? 'left' : 'right']: -12, width: 24, minWidth: 0, height: 24, padding: 0, border: 0, background: 'transparent', display: 'grid', placeItems: 'center', cursor: 'crosshair' } },
+          style: vertical
+            ? { position: 'absolute', left: point[0] - n.x - 12, top: point[1] - n.y - 12, width: 24, minWidth: 0, height: 24, padding: 0, border: 0, background: 'transparent', display: 'grid', placeItems: 'center', cursor: 'crosshair' }
+            : { position: 'absolute', top: point[1] - n.y - 12, [input ? 'left' : 'right']: -12, width: 24, minWidth: 0, height: 24, padding: 0, border: 0, background: 'transparent', display: 'grid', placeItems: 'center', cursor: 'crosshair' } },
         h('span', { style: { width: 11, height: 11, boxSizing: 'border-box', borderRadius: '50%', border: `2px solid ${c}`, background: input ? 'var(--hf-panel)' : c, boxShadow: selected ? `0 0 0 5px ${ink}33` : '0 0 0 2px var(--hf-panel)' } }))
       })
     }
     return h('div', { key: n.id, 'data-hf-node': n.id, title: title + ' · ' + n.id, onDoubleClick: e => { if (!e.target.closest('button')) edit(n.id) },
       style: { position: 'absolute', left: n.x, top: n.y, width: hfCardW, height: hfCardH, boxSizing: 'border-box', borderRadius: 13, background: 'var(--hf-panel)', color: 'var(--hf-text)',
         boxShadow: `0 0 0 ${sel === n.id ? 2 : 1}px ${sel === n.id ? 'var(--hf-accent)' : color || 'var(--dsw-alias-border-l2)'}, 0 4px 12px color-mix(in srgb,var(--hf-text) 6%,transparent)`,
-        cursor: moving?.id === n.id ? 'grabbing' : 'grab', zIndex: moving?.id === n.id ? 3 : sel === n.id ? 2 : 1 } },
+        cursor: panning || moving?.id === n.id ? 'grabbing' : 'grab', zIndex: moving?.id === n.id ? 3 : sel === n.id ? 2 : 1 } },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: 9, height: 64, padding: '0 12px' } },
         h(Glyph, { tool: n.tool, type }), h('div', { style: { minWidth: 0, flex: 1 } },
           h('div', { style: { ...clip, fontSize: 14, fontWeight: 650, lineHeight: '22px' } }, title),
@@ -204,10 +272,16 @@ function Graph({ graph, setGraph, D, sel, select, edit, notify, view, setView, s
   }
   return h('div', { ref: root, tabIndex: 0, role: 'region', 'aria-label': t('工作流画布', 'Workflow canvas'),
     onPointerDown: start, onPointerMove: travel, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish,
-    onKeyDown: e => { if (e.key === 'Escape') { drag.current = null; move(null); link(null) } },
-    style: { position: 'absolute', inset: 0, overflow: 'hidden', touchAction: 'none', userSelect: 'none', outline: 'none', cursor: wire ? 'crosshair' : 'grab', backgroundColor: 'var(--hf-bg)', backgroundImage: 'radial-gradient(var(--hf-line) 1px,transparent 1px)', backgroundSize: '20px 20px', backgroundPosition: `${v.x}px ${v.y}px` } },
+    onKeyDown: e => {
+      if (e.key === ' ' && !e.repeat) { e.preventDefault(); space.current = true; setSpaceHeld(true) }
+      if (e.key === 'Escape') { drag.current = null; move(null); link(null); setPanning(false); stopPan(); space.current = false; setSpaceHeld(false); if (latest.current.panTool) latest.current.setPanTool(false) }
+    },
+    onKeyUp: e => { if (e.key === ' ') { e.preventDefault(); space.current = false; setSpaceHeld(false) } },
+    onBlur: () => { space.current = false; setSpaceHeld(false) },
+    style: { position: 'absolute', inset: 0, overflow: 'hidden', touchAction: 'none', userSelect: 'none', outline: 'none', cursor: wire ? 'crosshair' : panning ? 'grabbing' : 'grab', backgroundColor: 'var(--hf-bg)', backgroundImage: 'radial-gradient(var(--hf-line) 1px,transparent 1px)', backgroundSize: '20px 20px', backgroundPosition: `${v.x}px ${v.y}px` } },
     h('style', null, '.hf-graph-port:hover span,.hf-graph-port:focus-visible span{transform:scale(1.35)}'),
     h('div', { style: { position: 'absolute', top: 0, left: 0, transformOrigin: '0 0', transform: `translate(${v.x}px,${v.y}px) scale(${v.z})` } },
       h('svg', { width: 1, height: 1, style: { position: 'absolute', overflow: 'visible', pointerEvents: 'none' } }, edges), nodes.map(card)),
-    (!nodes.length || wire) && h('div', { style: { position: 'absolute', top: wire ? 64 : '50%', left: '50%', transform: 'translate(-50%,-50%)', textAlign: 'center', pointerEvents: 'none', fontSize: 13, background: 'var(--hf-panel)', borderRadius: 9, padding: '7px 12px', color: 'var(--hf-muted)' } }, wire ? t('选择目标输入端口 · Esc 取消', 'Select an input · Esc to cancel') : t('添加节点或选择模板开始', 'Add a node or choose a template')))
+    (panTool || spaceHeld) && h('div', { className: 'hf-pan-hint', role: 'status' }, panTool ? t('移动整个工作流 · 按住拖动，Esc 退出', 'Move entire workflow · drag to pan, Esc to exit') : t('拖动平移画布 · 松开空格退出', 'Drag to pan · release Space to exit')),
+    wire && h('div', { style: { position: 'absolute', top: 58, left: '50%', transform: 'translateX(-50%)', textAlign: 'center', pointerEvents: 'none', fontSize: 11, background: 'var(--hf-panel)', borderRadius: 9, padding: '7px 12px', color: 'var(--hf-muted)' } }, t('选择目标输入端口 · Esc 取消', 'Select an input · Esc to cancel')))
 }

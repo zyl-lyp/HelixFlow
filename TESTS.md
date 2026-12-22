@@ -1,41 +1,76 @@
-# Verification and release evidence
+# HelixFlow 0.4.1 verification record
 
-## Scope of the 0.2.0 checks
+Executed on this Windows host on 2026-12-22 with Node from the DSH installation, Windows PowerShell and the plugin's `.venv-analysis` expert environment. Work evolved from the existing 0.2.0 implementation; earlier architecture records remain in Git history.
 
-Real code execution was exercised on this Windows machine against the **standalone** workbench and its Python worker. A simulated DSH host exercised the tool surface, sharing, and review flow. A real DSH desktop sidebar was also exercised separately for the 0.2.0 UI changes. The release does not claim an end-to-end live DSH model response or a production-scale research workload.
+## 0.4.1 final checks — move the entire workflow
 
-## Checks reproduced on this Windows release machine
+- **Build and automated checks**: `node build.mjs` rebuilt `client.js`; `node --check client.js` succeeded. The Node regression run finished **16 tests: 13 passed, 0 failed, 3 skipped**. The skips are the two optional scientific adapters (`obabel`, `pocket`) and the optional host-manifest HTTP transport case; none was counted as passed. The Python complex-QC regression suite remained green: **6 tests, OK**.
+- **Pure viewport test**: `panView(view, dx, dy)` changes only viewport x/y. The new editor test checks that zoom is unchanged, the inverse gesture recovers the starting view (floating-point tolerance), graph validation still succeeds, and every node projects to a position shifted by exactly the requested viewport delta.
+- **Real desktop interaction**: enabled the four-way-arrow button in the live HelixFlow right panel; the button reported pressed=true and the canvas displayed `移动整个工作流 · 按住拖动，Esc 退出`. Dragged in empty canvas by (+120,+50) screenshot pixels: all three measured node bounds translated together by (+135,+56) native pixels at the current zoom (for example `预测清单` x/y 1162/407 → 1297/463; `几何规则` 1162/558 → 1297/614; `逐对证据优选` 1561/439 → 1696/495). Then dragged starting on the `预测清单` node body by (−110,−50) screenshot pixels: all three translated together by (−123,−56) native pixels and the viewport landed back at its fitted coordinates. The header stayed `已保存`; no unsaved marker appeared. The saved `studio.json` content SHA-256 remained `1391247B53B3EC0836F631F773B7A6BA072F6630A874A3ED423AC7E10061D84C` after both viewport gestures.
+- **Control and exit**: with hand-pan off, dragging `预测清单` moved only that node and changed the status to unsaved, confirming ordinary node editing was retained; Undo restored the saved graph. Holding Space on the focused canvas showed the temporary pan-gesture hint and releasing it removed the hint without toggling the button. Esc turned pan mode off both after a canvas drag and while toolbar-button focus remained, leaving the view in place. A fast synthetic drag exposed that root-only pointer capture could stop after the first movement when a rerender occurred; the final implementation tracks active pan gestures with document-level move/up/cancel listeners and releases them on end, cancel, graph replacement, Esc or unmount. The final live drags above ran on that implementation.
+- **Final state and preview**: pan mode was turned off, view fitted and the header shows the saved `复合物结构证据` graph (9 nodes / 14 connections). No workflow data or scientific thresholds were changed for this UI feature. Active-mode screenshot: `assets/helixflow-0.4.1-pan.webp`. Drag testing did not claim middle-button hardware coverage; middle-button support is implemented in the shared gesture condition but was not separately exercised with a physical mouse.
 
-```powershell
-node --test tests/editor.test.mjs tests/bridge.test.mjs
-# 6 tests, 6 passed, 0 failed
-```
+## 0.4.0 final checks — five-region workbench
 
-- Template graphs, required dependencies, narrow overview checks, branch removal, and inspector type/cycle avoidance.
-- Bridge owner authorization and DSH origin checks, non-editor method denial, stale revision rejection, and proposal dismissal/application.
-- `node build.mjs` rebuilt `client.js` with no diff from the committed file.
+- **Build**: `node build.mjs` rebuilt `client.js`; `node --check client.js` succeeded. The six JavaScript suites (studio, editor, bridge, bridge-rpc, Riff-Diff) ran with Node: **12 tests, 11 passed, 0 failed, 1 skipped**. The skipped optional DSH Connection HTTP transport requires `TEST_DSH_MANIFEST`; it was not counted as passed. The Python complex-QC suite ran separately: **6 tests, OK**.
+- **Real DSH desktop at 1920×1080**: HelixFlow 0.4.0 loaded in the existing right-hand tab. The header spans the top; the node library, canvas, and configuration/AI inspector are side-by-side; the run monitor dock spans the bottom. Measured non-overlapping main columns: library x=1022–1211, canvas x=1210–1696, inspector x=1695–1920 (all y=130–790); run dock begins at y≈798. The ▶ Run button is visible at x=1876. Preview: `assets/helixflow-0.4.0-five-regions.webp`.
+- **Live tabs and search**: clicked the actual controls and observed `尚无运行资源数据` (Resources), `尚无日志` (Logs), `尚无结果文件` (Results), `还没有步骤状态` (Steps), `在画布中选中一个节点` (Node settings), template names in Templates, and target/plan controls in Run. Typed `Foldseek` into the node-library search; the catalog narrowed from 37 entries to the single `Foldseek 结构检索` entry. Cleared the query and confirmed the 37-entry catalog returned. Node ＋ and canvas manipulation remain the existing workflow behavior; their pure editor/catalog logic is covered by the Node suites.
+- **Saved state**: the live canvas remains the saved `复合物结构证据 · 底物化学 QC、催化几何、PLIP 与逐对优选`, 9 nodes / 14 connections, saved indicator visible. No real prediction files or new run were produced.
+- **Fail-closed preflight**: from the five-region UI, clicked `检查环境与运行计划`. It reported `manifest / library / sites 需要登记服务器文件 files` and did not start a run. Clicking assistant/help tabs only switches panels; narration is provided by the host and no execution authority is granted here.
+- **Layout debugging lesson**: an extra top-level wrapper initially compressed the three main columns to the center; the rendered screenshot and DOM bounds caught this. The final workbench has a single flex container with explicit `min-width:0` columns; 808 px right-sidebar width is supported and narrower use can scroll. No automated accessibility claim is made for every path.
 
-The recorded live 0.2.0 desktop check covered opening the sidebar, adding a tool, connecting files, editing and undoing, saving a revision, a new isolated data copy opening with a sanitized template, switching to English, and reopening a pre-existing tab without showing stale UI. Those checks ran separately in the real DSH Web window and do not substitute for the assertions in this repository.
+The following sections preserve the earlier 0.3.0 evidence so the scientific workflow, worker protocol and isolation results remain auditable. Their older counts and screenshot refer to that earlier build.
 
-## Platform-dependent tests
-
-- `node --test tests/workflow.test.mjs` **passed its graph validation cases** (typed connections, cycle detection, required ports, forbidden values, parameter validation) on Windows. Its end-to-end demo reached preflight/run then returned `任务未完成，请检查节点与执行环境`: the two-omics adapter invokes GNU `sort` options on Windows, where the available `sort.exe` is different. `python3` also resolves to the Microsoft Store alias rather than a working Python. Use a Linux host with GNU sort and a PATH-resolvable Python 3 (or set a working Python executable in the profile). Do not treat the Windows end-to-end check as a pass.
-- The recorded 0.2.0 real execution on a Linux environment passed all 8 methods of the built-in two-omics flow with 5 shared pairs, Pearson *r* = 0.95692, including failure/downstream blocking, stale approval refusal, correct export, and history. That is prior release evidence, not a rerun from this checkout.
-
-## Requires an installed DSH test host
-
-These tests cannot run from a plain Node checkout without the matching installed DSH dependencies. They are not reported as passing here.
+## Commands and results
 
 ```powershell
-$env:TEST_DSH = '1'
-node --test tests/plugin.test.mjs
-
-$env:TEST_DSH_MANIFEST = 'C:\path\to\dsh-profile\package.json'
-node --test tests/bridge-rpc.test.mjs
+node build.mjs
+# Wrote client.js. `node --check client.js` succeeded.
+$env:TEMP=(Join-Path (Get-Location) '.test-tmp'); $env:TMP=$env:TEMP
+$env:HELIX_TEST_PYTHON=(Resolve-Path '.venv-analysis\Scripts\python.exe').Path
+node --test tests/studio.test.mjs tests/editor.test.mjs tests/bridge.test.mjs tests/bridge-rpc.test.mjs tests/riffdiff.test.mjs
+# tests 10, pass 9, fail 0, skipped 1; duration about 8.1 s
+$env:HELIX_TEST_PYTHON=(Resolve-Path '.venv-analysis\Scripts\python.exe').Path
+& '.venv-analysis\Scripts\python.exe' -m unittest -q tests.test_complex_qc
+# Ran 6 tests; OK (about 0.4 s)
 ```
 
-`TEST_DSH_MANIFEST` must point to a manifest (or equivalent) that can `createRequire(...)('@deepseek-ai/cordis')` and resolve the DSH webserver/client connection packages. It is one-time evidence of compatibility with the installed DSH. Real external adapters require separately installed programs; `TEST_ADAPTERS=1` only applies once those adapters are registered and verified.
+The final Node run used a workspace-local `TEMP/TMP` directory because the analysis virtual environment could not write into the default user temp under the restricted shell; the same exit-zero run passed all nine active cases. The optional `DSH Connection HTTP transport enforces ownership and origin` case in `tests/bridge-rpc.test.mjs` was **skipped**: it requires `TEST_DSH_MANIFEST` pointing to an installed DSH profile. It is not counted as passed. The existing bridge, editor and Riff-Diff tests were not expanded to cover all transport paths. The harness's compressed prior report describes earlier transport/UI checks, but those are not rerun evidence for this build.
 
-## Claim boundaries
+## Complex-structure evidence workflow verification
 
-Synthetic input is not a biological conclusion. The Open Babel, Foldseek, Gemmi, and SeqKit adapters require the corresponding local tools and registered inputs. A model-generated proposal is never automatically accepted or run. HelixFlow does not add containers, RBAC, remote cancellation, or a general job queue.
+- **Synthetic unit suite** (`tests/test_complex_qc.py`, 6 tests, all pass): RDKit generates an α-D-glucose 3D fixture and a four-atom peptide fixture. Tests cover manifest validation/counts, substrate identity and stereochemistry error classes, JSON/NPZ confidence extraction with missing files and preferred keys, distance/angle/dihedral measurements and threshold/fit behavior, target-only PLIP parsing behind a chemistry gate, and end-to-end hard gates with within-predictor nomination and tie flag. Unit tests stub `_run_logged` for PLIP and did not pretend to invoke external software in those six cases.
+- **Real expert environment**: `.venv-analysis` contains PLIP 3.0.2, RDKit 2026.09.1, Gemmi 0.7.5 and NumPy 2.4.6. PLIP's own InChI generation dependency was satisfied by the plugin's compatibility shim using RDKit; no Open Babel binary was required for this PLIP path.
+- **Isolated full server run on synthetic fixtures**: saved the complex-evidence template, ran authenticated `/api/check` and confirmed `/api/run` (9 nodes, no active run left). All nodes reached `ok` (about 6.1 s, PLIP about 5.4 s on the first run): three chemistry-valid candidates returned PLIP `OK`; the wrong-anomer candidate was `SKIPPED_CHEMISTRY` instead of producing misleading contacts. `selected.tsv` chose `boltz-high` for the synthetic `E1/ALPHA` pair as `PROVISIONAL_SELECTED`; the other predictor's single finalist was not selected; the equal-evidence tie was flagged. `ranking.tsv` explained exclusions and `report.md` explicitly listed the unresolved `E1/BETA` pair. These are synthetic fixture results, not a real GH78/GH106 biological finding.
+- **Timeout/failure path**: forced a fractional timeout through the low-level runner (registry UI enforces 10–3600 s, so 0.2 s is outside the public schema). PLIP records became `PLIP_FAILED`, selection completed fail-closed with zero eligible/final candidates and an empty recommendation set; no leftover PLIP process was observed after the call. The normal run completed without using that timeout. The timeout message truncates elapsed threshold to integer seconds (`超时 0 秒` in that test), which is cosmetic only.
+- **Not run**: no real Boltz-2/Chai-1/Mol-1/Protenix structures or confidence bundles were provided, so the template has not been executed on the user's enzyme–substrate predictions. No GH78/GH106 thresholds were invented or shipped, and no experimental affinity/catalysis claim is made. Real predictions still need manifest paths, reference structures with explicitly specified chemistry, enzyme-specific geometry rules and an appropriate scientific review of PLIP protonation/threshold assumptions.
+
+## What `studio.test.mjs` actually asserts
+
+The test creates a temporary `HELIX_HOME`, starts `server.mjs` on a test loopback port (`19847`), and calls authenticated HTTP `/api/*` routes. It uses real Python worker execution for deterministic nodes and a temporary `.cmd` wrapper to simulate a slow external executable. A cleanup hook closes the server and removes the temp home.
+
+1. **Template data and validation** — `makePack` → `parsePack` returns only name, description, version and graph; rejects wrong schema, unknown top-level field, invalid version, 601-char description and a node with injected `command`. Saving v1.2.0 then v1.3.0 returns two distinct IDs and both are persisted in `studio.json` (newest first). Deleting the first leaves one; deleting it again or with `../bad` rejects. No same-version overwrite, server-restart persistence, 100-version cap or UI import was tested here.
+2. **Proposal questions and approval gate** — a configured mock `ask` returns a complete graph plus assumptions/questions. `ai` marks it staged and returns the notes; `poll` exposes both arrays; dismiss clears it. A `paste` proposal with `graph:null` and one question returns notes and does **not** stage a graph. More than eight or blank questions reject. This test did not run a live model or accept a live proposal; existing bridge/editor tests cover shared proposal behavior.
+3. **Execution and full reuse** — the two-omics built-in template runs in profile `test`; its status is `ok`, outputs exist and `norm1.program` matches the `engine:` fingerprint. Renaming the graph then saving and running `resumeFrom=original.id` completes with `resumeFrom` set to the original run; computed `norm1/norm2/match/corr/order/out` are marked reused while source `rna` is not. Retrieved reused `norm2.table` decodes to nonempty bytes. The test does not independently recompute the report's statistics. Attempting to use `original.id` from the different `slow` profile in a resume request rejects.
+4. **Tampered artifact and partial invalidation** — append a row to the renamed run's `norm2.table` without updating the manifest, then resume from that run: execution succeeds, `norm1` reused, `norm2` is **not** marked reused and its downloaded output differs from the tampered bytes. Continue by changing only `norm1.params.method` to `rank` on that newly repaired run: status `ok`; `norm2` reused; `norm1`, `match`, `corr`, `order`, and `out` recomputed. This verifies recompute records and rejection of one tampered output, not numerical equivalence to an independent reference or every corruption/parameter case. Changing the wrapper executable comment is tested separately in item 6; input-hash tampering alone is not separately injected.
+5. **Pause and resume** — slow profile runs `source → external seqkit wrapper → audit`. Wait until dedup reports running, pause, then assert paused control is true and the pending `audit` has no execution record. Wait 180 ms; unpause and wait for completion: both jobs complete, dedup was not reused, audit status `ok`. This demonstrates cooperative scheduling only, not preemption of the sleeping executable.
+6. **Executable content fingerprint** — append a comment to the wrapper at the same path; a fresh resume attempt completes. The dedup node using the changed wrapper has no reused flag. It uses the existing fingerprint to decide recomputation; it does not assert cache hits after this change.
+7. **Cancellation** — launch a fresh slow run, wait until dedup runs, request cancel and wait for the run to settle: status `cancelled`, `cancelRequested` true, dedup and pending audit both `cancelled`, paused false; pauses on the finalized run reject; cancelling a nonexistent run rejects. Poll summary matches id/status/node state. The test asserts result records but does not independently check an OS PID or orphan process after cancel. Process-tree termination is an implementation behavior, not a separately measured performance/guarantee.
+
+## Live DSH desktop checks
+
+On the real Windows desktop window at 1920×1080, HelixFlow was toggled off/on in the Plugins page to reload the rebuilt host/client server. Toggling off stopped the plugin's HTTP server (verified by a failed loopback connection).
+
+- On the final reload, the DSH `helix_canvas` catalog included the seven new composite tools and three new datasets. Opened the Workflow drawer and saw the renamed template `复合物结构证据 · 底物化学 QC、催化几何、PLIP 与逐对优选` alongside the six previous built-ins. Loaded it into the draft, saw 9 nodes and 14 connections, clicked Save, and confirmed the `已保存` header and `已保存到 HelixFlow` toast. Preview crop: `assets/helixflow-complex-evidence.webp`.
+- On the preceding reload of the same build, opened the runtime drawer and clicked preflight on the Riff-Diff draft. It showed target `local`, empty recent-run state, and the fail-closed toast `theozyme 需要登记服务器文件 files`; no run was started.
+- The actual `check`/`run` execution and completion were exercised through the isolated, authenticated server integration test, not by re-running a real workload from the desktop. The desktop check confirms registration, template selection, persistence and preflight rejection. No real prediction/CIF files, SSH/remote GPU job or model-generated AI proposal was used in these tests.
+
+## Deliberate boundaries (not test failures, not claimed features)
+
+- **Riff-Diff nodes build typed handoff plan records marked `status:not_run`; no RFdiffusion invocation, no new structure, no GPU job.** No bundled executables/databases/model weights.
+- **General Agent/Subagent, Skill, MCP, R/Shell script, SQL database query, LLM-analysis and human-approval executors are not implemented as generic nodes in this iteration.** Registered deterministic steps and external file-driven CLI tools work; template packs cannot introduce arbitrary command strings.
+- **Reuse is local, same-home/same-profile, explicit previous-run resume.** It reads that run's manifest and checks recorded fingerprints/hashes/copy size before copying outputs. It is not a distributed cache, scheduler checkpoint or model/database content scanner. Dynamic libraries not in the executable file, model weights changed in place, mutable database contents, environment variables and nondeterministic external services are outside the fingerprint. Use separate reviewed profiles/home where appropriate.
+- **Pause is cooperative, between dispatches; it does not suspend in-flight jobs.** Cancel requests best-effort termination of active process trees (Windows taskkill and Unix process-group paths exist in code); permission denied, OS failures, remote disconnects or detached daemons may prevent a guarantee. Final status should be verified; `unknown` is possible after interruption. No durable run daemon across plugin/server restarts, no automatic remote reconnect or HPC checkpoint.
+- **Preflight is not a proof of scientific validity or full dependency closure.** It checks registered graph semantics/inputs/program resolution/output root/resources available in profile; real software licenses, datasets, scientific correctness and external permission issues remain researcher/admin responsibilities. The live display may show transient states; no accessibility/automated claim for every UI control path.
+- **Library holds local named graph/parameter versions, capped at 100, packs are data-only JSON (size capped), not a signed marketplace.** No provided team/sharing service. Approval records/environment/raw data/results are deliberately absent from packs. A user must review/confirm imported graph before execution.
+- **Artifact retrieval** is bounded base64 for declared outputs after hash validation; it does not scan for malicious files. HelixFlow is a trusted local-user runner, not a multi-tenant hard sandbox.

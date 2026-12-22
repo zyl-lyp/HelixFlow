@@ -1,6 +1,6 @@
 {
   "name":"dsh-plugin-helixflow",
-  "version":"0.2.0",
+  "version":"0.4.1",
   "type":"module",
   "description":"Scientific workflow canvas and approval-gated DAG runner for DeepSeek Harness",
   "main":"./plugin.mjs",

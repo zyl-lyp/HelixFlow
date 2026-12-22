@@ -175,5 +175,185 @@
         }
       }
     ]
+  },
+  {
+    "name": "Riff-Diff · 蛋白从头设计",
+    "nodes": [
+      {
+        "id": "theozyme",
+        "tool": "source",
+        "dataset": "riffTheozyme",
+        "title": "催化口袋 Theozyme",
+        "x": -200,
+        "y": 0
+      },
+      {
+        "id": "design",
+        "tool": "riffDesign",
+        "inputs": {
+          "theozyme": "theozyme.file",
+          "input": "config.file"
+        },
+        "x": -200,
+        "y": 170
+      },
+      {
+        "id": "config",
+        "tool": "source",
+        "dataset": "riffConfig",
+        "title": "Riff-Diff 配置",
+        "x": 30,
+        "y": 0
+      },
+      {
+        "id": "library",
+        "tool": "riffMotifs",
+        "inputs": {
+          "plan": "design.plan"
+        },
+        "x": 30,
+        "y": 170
+      },
+      {
+        "id": "screen",
+        "tool": "riffScreen",
+        "inputs": {
+          "library": "library.library"
+        },
+        "x": 260,
+        "y": 170
+      },
+      {
+        "id": "refine",
+        "tool": "riffRefine",
+        "inputs": {
+          "screened": "screen.screened"
+        },
+        "x": 490,
+        "y": 170
+      },
+      {
+        "id": "evaluate",
+        "tool": "riffEvaluate",
+        "inputs": {
+          "refined": "refine.refined"
+        },
+        "x": 720,
+        "y": 170
+      },
+      {
+        "id": "variants",
+        "tool": "riffDiversify",
+        "inputs": {
+          "evaluated": "evaluate.evaluated"
+        },
+        "x": 950,
+        "y": 170
+      }
+    ]
+  },
+  {
+    "name": "复合物结构证据 · 底物化学 QC、催化几何、PLIP 与逐对优选",
+    "nodes": [
+      {
+        "id": "manifest",
+        "tool": "source",
+        "dataset": "predictionManifest",
+        "title": "预测清单 · TSV",
+        "x": -756,
+        "y": 0
+      },
+      {
+        "id": "library",
+        "tool": "source",
+        "dataset": "ligandLibrary",
+        "title": "底物参考库 · SMILES TSV",
+        "x": -756,
+        "y": 180
+      },
+      {
+        "id": "sites",
+        "tool": "source",
+        "dataset": "geometrySites",
+        "title": "几何规则 · 阈值 JSON",
+        "x": -756,
+        "y": 380
+      },
+      {
+        "id": "intake",
+        "tool": "complexIntake",
+        "title": "清点与校验清单",
+        "x": -504,
+        "y": 0,
+        "inputs": {
+          "manifest": "manifest.file"
+        }
+      },
+      {
+        "id": "confidence",
+        "tool": "confidenceQC",
+        "title": "抽取原生置信度",
+        "x": -252,
+        "y": -120,
+        "inputs": {
+          "manifest": "intake.manifest"
+        },
+        "params": {
+          "preferredKeys": "ranking_score,aggregate_score,confidence_score,iptm,ptm"
+        }
+      },
+      {
+        "id": "chemistry",
+        "tool": "substrateQC",
+        "title": "底物结构与配体身份",
+        "x": -252,
+        "y": 100,
+        "inputs": {
+          "manifest": "intake.manifest",
+          "library": "library.file"
+        }
+      },
+      {
+        "id": "plip",
+        "tool": "plipQC",
+        "title": "PLIP 相互作用",
+        "x": 0,
+        "y": -30,
+        "inputs": {
+          "manifest": "intake.manifest",
+          "chemistry": "chemistry.chemistry"
+        },
+        "params": {
+          "protonation": "add",
+          "timeoutSec": 120
+        }
+      },
+      {
+        "id": "geometry",
+        "tool": "geometryQC",
+        "title": "催化相关几何",
+        "x": 0,
+        "y": 240,
+        "inputs": {
+          "manifest": "intake.manifest",
+          "chemistry": "chemistry.chemistry",
+          "sites": "sites.file"
+        }
+      },
+      {
+        "id": "select",
+        "tool": "selectComplex",
+        "title": "逐对证据优选",
+        "x": 252,
+        "y": 80,
+        "inputs": {
+          "manifest": "intake.manifest",
+          "chemistry": "chemistry.chemistry",
+          "confidence": "confidence.confidence",
+          "geometry": "geometry.geometry",
+          "interactions": "plip.interactions"
+        }
+      }
+    ]
   }
 ]

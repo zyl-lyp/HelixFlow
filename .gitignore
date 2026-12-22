@@ -1,6 +1,15 @@
 node_modules/
+.venv*/
+.test-tmp/
+config.local.json
 cordis.yml
 *.bak-*
 *.new
 __pycache__/
 .env
+tests/_real_fixture_probe/
+tests/helixflow-debug-runs/
+tests/helixflow-server-e2e/
+ui/.panel-tail.js
+ui/.splice.cjs
+.ui-css-pretty.css

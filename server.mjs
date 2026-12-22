@@ -1,39 +1,59 @@
 import http from 'node:http'
 import {readFileSync as read,writeFileSync as write,renameSync,mkdirSync,existsSync} from 'node:fs'
-import {randomBytes,randomUUID} from 'node:crypto'
+import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {homedir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
-import {readJson,validate,jobFor,catalog,templates,digest,context} from './core.mjs'
-const worker=read(new URL('./worker.py',import.meta.url),'utf8')
+import {readJson,validate,jobFor,catalog,templates,digest,context,parsePack,makePack} from './core.mjs?v=0.4.0'
+// Scientific built-ins are shipped with the worker source so remote profiles
+// execute the same reviewed code without relying on a Python import path.
+const worker=read(new URL('./complex_qc.py',import.meta.url),'utf8')+'\n'+read(new URL('./worker.py',import.meta.url),'utf8')
+// A cached node is valid only for this runner and the exact registered tool schema.
+// External executable bytes are fingerprinted separately by the worker per node.
+const engine=createHash('sha256').update(worker).update(read(new URL('./core.mjs',import.meta.url),'utf8')).update(read(new URL('./registry.json',import.meta.url),'utf8')).digest('hex')
 const enc=x=>Buffer.from(x).toString('base64')
 const assert=(b,msg)=>{if(!b)throw Error(msg)}
 const env=process.env
-export function launch(profile,data,src=worker){
-  const py=profile.python||'python3'
-  assert(/^[a-zA-Z0-9_./+-]+$/.test(py)&&!py.startsWith('-'),'Python 路径非法')
-  let args=['-I','-u','-c',src],exe=py
+export function launch(profile,data,src=worker,keepStdin=false){
+  // On Windows the python3.exe app alias is commonly a non-executable Store stub.
+  const py=profile.python==='python3'&&process.platform==='win32'&&!profile.ssh?'python':profile.python||'python3'
+  // Local Windows profiles may use an explicit drive path (e.g. the bundled
+  // scientific venv); remote profiles stay on the strict shell-safe charset.
+  const localWin=process.platform==='win32'&&!profile.ssh
+  assert((localWin?/^[A-Za-z]:[\\/][^"\r\n\0]*$/.test(py)||/^[a-zA-Z0-9_./+-]+$/.test(py):/^[a-zA-Z0-9_./+-]+$/.test(py))&&!py.startsWith('-'),'Python 路径非法')
+  // Send the worker source over stdin instead of -c / SSH argv. With the
+  // scientific built-ins included, Windows rejects the command line as too
+  // long. The tiny bootstrap decodes line 1; the worker then reads config from
+  // line 2 and any subsequent control messages from the same pipe.
+  const bootstrap='import sys,base64;exec(base64.b64decode(sys.stdin.readline()))'
+  let args=['-I','-u','-X','utf8','-c',bootstrap],exe=py
   if(profile.ssh){
     assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(profile.ssh),'仅允许 SSH Host 别名')
-    args=['-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=12','-o','ClearAllForwardings=yes',profile.ssh,py+' -I -u -c "import base64;exec(base64.b64decode(\''+enc(src)+'\'))"']
+    args=['-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=12','-o','ClearAllForwardings=yes',profile.ssh,py+' -I -u -X utf8 -c "'+bootstrap+'"']
     exe='ssh'
   }
   const kept=['PATH','HOME','USER','LANG','SSH_AUTH_SOCK','TMPDIR','SYSTEMROOT','SystemRoot','USERPROFILE','LD_LIBRARY_PATH','CUDA_VISIBLE_DEVICES']
   const p=spawn(exe,args,{env:Object.fromEntries(kept.filter(k=>env[k]).map(k=>[k,env[k]]))})
-  p.stdin.on('error',()=>{});p.stdin.end(JSON.stringify(data));return p
+  p.stdin.on('error',()=>{});p.stdin.write(enc(src)+'\n'+JSON.stringify(data)+'\n');if(!keepStdin)p.stdin.end();return p
 }
-function execute(profile,data,notify){
+function execute(profile,data,notify,onProcess){
   return new Promise((resolve,reject)=>{
-    let p=launch(profile,data),err='',seen=false
+    let p=launch(profile,data,worker,true),err='',seen=false,settled=false
+    onProcess?.(p)
     p.on('error',reject)
     p.stderr.on('data',x=>err=(err+x).slice(-1800))
     createInterface({input:p.stdout}).on('line',line=>{
       try{let e=JSON.parse(line);if(e.event==='done'||(data.mode==='check'&&e.event==='preflight'))seen=true;notify(e)}
       catch(ex){err=String(ex)}
     })
-    p.on('close',code=>code===0&&seen?resolve():reject(Error(err||'任务未完成，请检查节点与执行环境')))
+    p.on('close',(code,signal)=>{
+      if(settled)return;settled=true
+      // A run that emits a terminal done event has a recorded outcome even when a node failed or was cancelled.
+      if(seen&&(code===0||data.mode==='run'))resolve()
+      else reject(Error(err||'任务未完成'+(signal?'（'+signal+'）':'')+'，请检查节点与执行环境'))
+    })
   })
 }
 async function ask(prompt,g){
@@ -57,31 +77,55 @@ export function start(options={}){
   mkdirSync(home,{recursive:true,mode:0o700})
   const db=join(home,'studio.json')
   let state=existsSync(db)?JSON.parse(read(db,'utf8')):{graph:templates[0],history:[],runs:[],proposal:null}
+  if(!Array.isArray(state.library))state.library=[]
   const persist=()=>{write(db+'.tmp',JSON.stringify(state),{mode:0o600});renameSync(db+'.tmp',db)}
   for(const r of state.runs)if(r.status==='running'){r.status='unknown';r.error='服务曾重启，先检查计算端目录再决定是否重跑'}
+  persist()
   const rev=()=>digest(state.graph)
   const authrev=b=>assert(b.rev===rev(),'已保存版本发生变化，请先导出本地编辑，再刷新页面')
   const current=()=>({rev:rev(),...context(state.graph)})
+  const checklist=(v,name)=>{assert(v===undefined||Array.isArray(v)&&v.length<=8&&v.every(x=>typeof x==='string'&&x.trim()&&x.length<=600),'提案的 '+name+' 最多 8 条且每条不超过 600 字');return v?v.map(x=>x.trim()):[]}
   function propose(v,base){
     assert(base===rev(),'提案基于旧版，请重新读取画板')
     assert(typeof v.reason==='string'&&v.reason.trim()&&v.reason.length<=4000,'请给出改动说明')
-    if(!v.graph)return {reason:v.reason}
+    const assumptions=checklist(v.assumptions,'assumptions'),questions=checklist(v.questions,'questions')
+    let result={reason:v.reason.trim(),assumptions,questions}
+    if(v.graph==null||!questions.length&&v.graph===undefined)return result
+    if(!v.graph)return result
     validate(v.graph);assert(!state.proposal,'画板已有待审提案，请先处理')
-    state.proposal={id:randomUUID(),base,graph:v.graph,reason:v.reason};persist()
-    return {id:state.proposal.id,reason:v.reason,staged:true}
+    state.proposal={id:randomUUID(),base,graph:v.graph,...result};persist()
+    return {id:state.proposal.id,...result,staged:true}
   }
-  const summary=()=>state.runs.slice(0,15).map(({id,status,at,profile,graph,path,error,nodes,rev})=>({id,status,at,profile,name:graph.name,path,error,rev,steps:Object.fromEntries(Object.entries(nodes).map(([k,v])=>[k,v.status]))}))
-  const profiles=Object.fromEntries(Object.entries(config.profiles).map(([id,p])=>[id,{label:p.label,remote:!!p.ssh,has:Object.keys(p.files||{})}]))
+  const summary=()=>state.runs.slice(0,15).map(({id,status,at,profile,graph,path,error,nodes,rev,cancelRequested,control,finishedAt})=>({id,status,at,finishedAt,profile,name:graph.name,path,error,rev,cancelRequested,paused:!!control?.paused,steps:Object.fromEntries(Object.entries(nodes).map(([k,v])=>[k,v.status]))}))
+  const profiles=Object.fromEntries(Object.entries(config.profiles).map(([id,p])=>[id,{label:p.label,remote:!!p.ssh,has:Object.keys(p.files||{}),parallel:p.parallel||1,timeout:p.timeout||3600,python:p.python||'python3'}]))
   const profile=id=>{assert(Object.hasOwn(profiles,id),'未知执行端');return config.profiles[id]}
   const tickets=new Map()
+  const live=new Map()
   const save=g=>{validate(g,true);if(digest(g)!==rev()){state.history.unshift({at:new Date().toISOString(),graph:state.graph});state.history.length=Math.min(30,state.history.length);state.graph=g}persist();return {rev:rev()}}
+  const send=(id,command)=>{
+    const child=live.get(id)?.proc
+    assert(child&&child.stdout&&child.exitCode===null&&child.signalCode===null&&child.stdin?.writable,'任务已结束或不在当前执行器进程中')
+    child.stdin.write(JSON.stringify(command)+'\n')
+    return {id}
+  }
   async function api(path,b){
     switch(path){
-    case 'init':return {graph:state.graph,rev:rev(),profiles,...catalog(),templates,ai:!!env.HELIX_API_KEY,plugin:!!options.plugin}
+    case 'init':return {graph:state.graph,rev:rev(),profiles,...catalog(),templates,library:state.library,ai:!!env.HELIX_API_KEY,plugin:!!options.plugin}
     case 'poll':return {rev:rev(),proposal:state.proposal,runs:summary()}
     case 'validate':return validate(b.graph,true)
     case 'history':return state.history
     case 'save':authrev(b);return save(b.graph)
+    case 'templateSave':{
+      assert(state.library.length<100,'模板库已满（最多 100 个），请先删除不用的版本')
+      const pack=parsePack(b.pack),at=new Date().toISOString()
+      const entry={id:'tpl_'+randomUUID(),...pack,createdAt:at,updatedAt:at}
+      state.library.unshift(entry);persist();return {id:entry.id,library:state.library}
+    }
+    case 'templateDelete':{
+      assert(typeof b.id==='string'&&/^tpl_[a-f0-9-]{36}$/.test(b.id),'模板 ID 无效')
+      const n=state.library.length;state.library=state.library.filter(v=>v.id!==b.id)
+      assert(state.library.length<n,'模板不存在或已删除');persist();return {library:state.library}
+    }
     case 'ai':authrev(b);assert(typeof b.prompt==='string'&&b.prompt.trim()&&b.prompt.length<6001,'需求为 1–6000 字');return propose(await (options.ask||ask)(b.prompt,state.graph),b.rev)
     case 'paste':authrev(b);return propose(b.proposal,b.rev)
     case 'dismiss':assert(state.proposal?.id===b.id,'提案已更新');state.proposal=null;persist();return {}
@@ -90,7 +134,7 @@ export function start(options={}){
       validate(v.graph);state.proposal=null;return {...save(v.graph),graph:v.graph}
     }
     case 'check':{
-      authrev(b);let p=profile(b.profile),job=jobFor(state.graph,p,'check','preview'),info
+      authrev(b);let p=profile(b.profile),job={...jobFor(state.graph,p,'check','preview'),engine},info
       await execute(p,job,e=>{info=e}).catch(err=>{throw Error(info?.errors?.join('；')||info?.error||err.message)})
       authrev(b)
       const ticket=randomUUID();tickets.set(ticket,{rev:b.rev,profile:b.profile,until:Date.now()+180000})
@@ -101,18 +145,48 @@ export function start(options={}){
       authrev(b);const t=tickets.get(b.ticket);tickets.delete(b.ticket)
       assert(t&&t.profile===b.profile&&t.rev===rev()&&t.until>Date.now()&&b.confirm===true,'请重新预检并确认运行')
       assert(!state.runs.some(r=>r.status==='running'),'已有任务在运行')
+      let source
+      if(b.resumeFrom!==undefined){
+        source=state.runs.find(x=>x.id===b.resumeFrom)
+        assert(source&&source.profile===b.profile&&source.path,'只能从同一执行端的已有运行记录恢复；节点是否复用由输入内容哈希决定')
+      }
       const p=profile(b.profile),id='run_'+Date.now()+'_'+randomBytes(3).toString('hex')
-      const job=jobFor(state.graph,p,'run',id)
-      const r={id,graph:state.graph,rev:rev(),at:new Date().toISOString(),profile:b.profile,nodes:{},status:'running'}
+      const job={...jobFor(state.graph,p,'run',id),engine}
+      if(source)job.resume=source.path
+      const r={id,graph:state.graph,rev:rev(),at:new Date().toISOString(),profile:b.profile,nodes:{},status:'running',control:{paused:false},resumeFrom:source?.id}
       state.runs.unshift(r);state.runs=state.runs.slice(0,50);persist()
       execute(p,job,e=>{
         if(e.event==='start')r.path=e.path
-        if(e.event==='node')r.nodes[e.id]=e
+        if(e.event==='resources'){
+          r.resources=e
+          r.resourceLog=[...(r.resourceLog||[]),{ts:e.ts,elapsed:e.elapsed,cpuPercent:e.cpuPercent,memoryPercent:e.memoryPercent,workerRSSMB:e.workerRSSMB,workerCPUPercent:e.workerCPUPercent,diskFreeGB:e.diskFreeGB}].slice(-180)
+        }
+        if(e.event==='node')r.nodes[e.id]={...(r.nodes[e.id]||{}),...e}
         if(e.event==='preflight')r.preflight=e
-        if(e.event==='error')r.error=e.error
+        if(e.event==='error'){r.error=e.error;r.failed=e}
+        if(e.event==='control')r.control.paused=!!e.paused
+        if(e.event==='done')r.outcome=e.state
         persist()
-      }).then(()=>{r.status='ok'}).catch(err=>{r.status='failed';r.error=r.error||r.preflight?.errors?.join('；')||err.message}).finally(persist)
+      },proc=>live.set(id,{proc,r})).then(()=>{
+        const steps=Object.entries(r.nodes)
+        const bad=steps.find(([,v])=>v.status!=='ok')
+        r.status=bad?(r.cancelRequested?'cancelled':'failed'):'ok'
+        if(bad&&!r.error)r.error=bad[1].error||'节点 '+bad[0]+' 未完成'
+      }).catch(err=>{
+        r.status=r.cancelRequested?'cancelled':'failed'
+        r.error=r.error||r.preflight?.errors?.join('；')||err.message
+      }).finally(()=>{r.finishedAt=new Date().toISOString();r.control.paused=false;live.delete(id);persist()})
       return {id}
+    }
+    case 'pause':{
+      assert(typeof b.id==='string'&&typeof b.paused==='boolean','缺少暂停状态')
+      const r=state.runs.find(x=>x.id===b.id);assert(r,'不存在此运行')
+      send(b.id,{pause:b.paused});r.control.paused=b.paused;persist();return {id:b.id,paused:r.control.paused}
+    }
+    case 'cancel':{
+      const r=state.runs.find(x=>x.id===b.id);assert(r,'不存在此运行')
+      if(r.cancelRequested)return {id:b.id,cancelling:true}
+      send(b.id,{cancel:true});r.cancelRequested=true;persist();return {id:b.id,cancelling:true}
     }
     case 'result':{
       const r=state.runs.find(x=>x.id===b.id);assert(r,'不存在此运行');return r

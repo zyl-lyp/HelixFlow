@@ -7,7 +7,7 @@ export function makeApi(ctx) {
   }
 }
 
-const allowed = new Set(['init', 'save', 'poll', 'accept', 'dismiss', 'validate', 'history'])
+const allowed = new Set(['init', 'save', 'poll', 'accept', 'dismiss', 'validate', 'history', 'templateSave', 'templateDelete', 'check', 'run', 'result', 'file', 'pause', 'cancel'])
 const fail = (code, message) => ({ok:false, error:{code, message, details:{}}})
 
 // Connection owns the authenticated route and withdraws it with the plugin.
@@ -22,8 +22,18 @@ export function registerEditor(ctx, api) {
       if (JSON.stringify(body).length > 250000) return fail('helixflow/invalid', '请求过大')
       const value = await api(name, body)
       if (name === 'poll') {
-        const runs = value.runs.map(({id, status, at, profile, name, rev, steps}) => ({id, status, at, profile, name, rev, steps}))
+        const runs = value.runs.map(({id, status, at, finishedAt, profile, name, rev, steps, paused, cancelRequested}) => {
+          const out={id,status,at,profile,name,rev,steps}
+          if(finishedAt!==undefined)out.finishedAt=finishedAt
+          if(paused!==undefined)out.paused=paused
+          if(cancelRequested!==undefined)out.cancelRequested=cancelRequested
+          return out
+        })
         return {ok:true, value:{rev:value.rev, proposal:value.proposal, runs}}
+      }
+      if (name === 'init') {
+        const {graph, rev, profiles, tools, datasets, templates, library} = value
+        return {ok:true, value:{graph, rev, profiles, tools, datasets, templates, library:library||[], ai:value.ai, plugin:value.plugin, url:value.url}}
       }
       return {ok:true, value}
     } catch (error) {

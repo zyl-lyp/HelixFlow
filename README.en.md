@@ -1,146 +1,107 @@
-# HelixFlow 0.2.0
+# HelixFlow 0.4.1
 
-**A scientific workflow canvas for DeepSeek Harness.** Build and review a file-driven DAG in a side panel, then run it only after the plan is checked and confirmed.
+A community scientific workflow canvas for DeepSeek Harness. Not an official DeepSeek product. It ships **no research executables, substrates, models, weights, databases, or compute**. Evolving the existing 0.2.0 implementation; earlier architecture notes are retained in Git history. Full Chinese usage and limits: [README.zh-CN.md](README.zh-CN.md).
 
-![HelixFlow in the DeepSeek Harness sidebar](assets/helixflow-desktop.png)
+![HelixFlow 0.4.0 in DeepSeek Harness: top toolbar, science node library, workflow canvas, configuration and AI assistant, and bottom run monitor](assets/helixflow-0.4.0-five-regions.webp)
 
-> A community plugin for DeepSeek Harness. It is not an official DeepSeek product and ships no research tools, models, weights, or databases. Tested with DeepSeek Harness `0.3.0-rc.4`.
+## Use from the sidebar
 
-## What it is
+Open a conversation and click the **helix icon at bottom left**; the **HelixFlow** right-hand tab shares one saved DAG across conversations. Draft edits stay local to the mounted tab. **＋** adds tools or data inputs; ports have types; drag outputs to inputs or use the inspector. Delete/undo/redo, inspect parameters, fit/arrange, then **Save**. **Move entire workflow (0.4.1)**: click the four-way arrow at the left of the canvas toolbar, then drag any non-button canvas area to pan the whole graph; the active button highlights and the canvas shows a move-mode hint. Press Esc to leave the mode. On a focused canvas, hold Space and drag for a temporary hand gesture; middle-button dragging works without focus. Panning changes only the viewport, never node coordinates, dirty state, connections or the saved revision. Fit resets the view. The **Workflow** drawer switches templates, renames, exports/imports, and manages the versioned library. A stale save/chat request shows the conflict rather than silently overwriting or inserting a request based on outdated data.
 
-HelixFlow gives a conversation a shared, editable scientific workflow. A researcher or an assistant can propose changes; people review the change against the saved graph before applying it. Each node is a registered tool or an input file, and each connection is a typed file port.
+**Edit with chat** saves if needed, checks for conflicts, and inserts a request into the DSH composer; you review and send it. `helix_canvas` reads the saved DAG/catalog. `helix_propose` stages a complete DAG with reason, optional assumptions/recommended values and clarification questions; `graph:null` + questions is allowed. Questions describe what needs confirmation; saving a proposed graph is not scientific approval or run authorization. `helix_status` reads recent runs. Staged changes require human review in the tab. A proposal based on an older `rev` cannot be applied.
 
-| Piece | Purpose |
+Open **▶ Run workflow**, choose the target, **Check target and plan**, inspect commands/inputs/target, tick confirmation, and **Confirm and run**. The short-lived ticket is bound to the saved `rev`, target and plan. Changes or another target require rechecking. Placeholder inputs are rejected; never silently substituted with demonstration data. The drawer polls every 2s: per-node state/time/reused badge/error, bounded artifact retrieval. Pause is cooperative; cancel terminates local process trees. Completed, failed and cancelled records can feed a fresh confirmed resume which reuses verified matching outputs. History is display/readback, not automatic restoration of the canvas. Only the latest 50 runs persist; the drawer lists 12.
+
+The standalone `node server.mjs` still works with `#token` and a separate `HELIX_HOME`; do not point two servers at the same home. Browser-owner-only RPC includes `check/run/result/file/pause/cancel/templateSave/templateDelete`. Model tools cannot run/cancel. Optional standalone direct LLM mode uses `HELIX_API_KEY`; DSH chat edit does not require that key. Never put secrets in workflow/template metadata.
+
+## 0.4.1: move the whole workflow
+
+The four-way arrow at the far left of the canvas toolbar toggles an explicit hand/pan mode. Drag a node body, an edge, or empty canvas to move the whole workflow together; node settings buttons remain clickable in this mode. Panning is view-only: it keeps node coordinates, graph revision, saved/dirty state and selection unchanged. The Fit control resets the viewport. While the canvas is focused, hold Space for temporary pan and release to return; middle-button drag pans without needing focus. The icon button uses `aria-pressed` and the canvas shows a visible pan hint for keyboard/screen-reader users.
+
+## 0.4.0: five-region workbench
+
+Version 0.4.0 reorganizes the existing 0.3.0 right-hand tab into a five-region layout without changing the saved DAG, preflight, execution protocol, or template format. It targets at least a 1024 px desktop window; narrower viewports can scroll rather than overlap.
+
+| Region | Location and behavior |
 |---|---|
-| **Canvas sidebar** | Add tools and files, choose categories, wire ports, change parameters, undo, or save a new revision. |
-| **Chat edit** | Describe a change in your own words. HelixFlow fills the conversation input so you can review and send the request. A reply can be staged as a change proposal. |
-| **Review gate** | Compare the proposed graph with what is saved. Apply or dismiss it yourself. Execution is a separate, explicitly confirmed action. |
-| **Approval-gated runner** | Preflight the graph, show the plan, confirm it, then run independent nodes on the plugin host or an OpenSSH target. Inspect node failures and retrieve results. |
+| Top toolbar | Saved workflow title, dirty/saved badge, and node summary on the left; **Edit with chat**, **Save**, and **▶ Run workflow** on the right. |
+| Science node library | **Nodes** and **Templates** tabs. Nodes are searchable by name/type/description, show typed ports, and have a ＋ action to add to the draft. Templates list built-ins and saved versions. |
+| Central workflow canvas | Its own scrolling viewport renders the DAG with nodes, branches and connections. Toolbar keeps fit, zoom in/out, auto-layout, undo, redo and remove. |
+| Configuration and AI assistant | **AI assistant** and **Node settings** tabs. The assistant shows current context, a natural-language requirement box, quick prompts, an explanation of inputs/outputs, and human-AI boundaries. Node settings shows the selected node's parameters and ports. |
+| Bottom run monitor | Collapsible dock with **Run, Steps, Logs, Results, Resources** tabs. Run retains target selection, preflight, confirmed execution and recent runs; the other tabs surface structured step status, logs, artifacts and resource samples. |
 
-The plugin registers three host tools for agents: `helix_canvas` reads the saved graph and tool catalog, `helix_propose` stages a complete graph for review, and `helix_status` reads recent run status. None of the tools starts a computation.
+The assistant's insert action still hands a request to the host DSH composer; a human sends it and reviews any proposal. It never auto-executes. Empty states explain when a run has not started or an older run reported no step/log/artifact/resource data. The execution and scientific boundaries below still apply.
 
-## Install in DeepSeek Harness
+## Retained 0.3.0 capabilities — and what is not claimed
 
-Requires the DSH Web client with a right sidebar, a Node.js host, and Python if the workflow calls Python tools.
+| Area | Available | Not implemented / boundary |
+|---|---|---|
+| NL authoring | Saved graph + registered catalog as agent context; validated complete-graph proposals, before/after inspection, questions/assumptions | No guarantee of arbitrary research planning, no automatic scientific decision or model-quality guarantee; host account quota applies |
+| Discovery/registration | Registered tool declaration: typed ports, argv, bounded params; preflight resolves executable; validated configs can be saved as templates | No automatic GitHub/paper discovery, adapter synthesis, installation, model/database provisioning or auto-approval |
+| Unified visual model | Canvas, proposals, templates, import/export share `{name,nodes}`; typed `upstream.output → node.input` edges; draft undo and optimistic concurrency | Fixed registered tools; no arbitrary shell templates, generic loops/conditionals; branch parallelism comes from DAG dependencies |
+| Node variety | File inputs, deterministic built-ins (scale/merge/correlate/sort/audit/FASTA/score QC/report plus substrate chemistry, confidence extraction, catalytic geometry, PLIP and pair-wise evidence selection) and external CLI adapters | General Agent/Subagent, Skill, MCP, R/Shell script, DB/query, LLM-analysis and human review **executors are not implemented**; do not edit a template to invent commands |
+| Discovery/preflight/runner | Resolves programs/inputs/output root; cycle/port/type/range checks; one active run per home; parallel independent nodes; local host or existing SSH profile | Not Slurm/Nextflow/container isolation/GPU quota. Host account permissions apply; resource checks are deliberately limited |
+| Control | Cooperative pause between dispatches; resume queue; cancel process tree; explicit confirm to retry/resume; interval polling; bounded retrieval; hash verification | Running Python steps cannot be pre-empted; no HPC checkpoint; SSH interruption can leave status unknown and requires investigation; resume targets active service |
+| Knowledge reuse | Library saves named versions with UUID, description/export/import; per-node reuse verifies tool, params, input connections, input SHA-256, engine and program executable fingerprint, output sizes/hashes, copies outputs to the new run directory | Only reads same-home/same-profile prior `manifest.json`. Does not fingerprint dynamic libraries, model weights put in place, DB contents or nondeterministic GPU/network effects. No environment/data/approval logs in packs; max 100 library versions |
 
-Clone the repository into a folder on the DSH host, then register it as a local plugin in your DSH profile. If your installation provides a plugin-manager interface, use **Add plugin → Local** with the folder path. From a shell, the profile's `package.json` dependency can point to the folder:
+### Safe reuse mechanism
+
+Each node records `tool`, full `params`, `inputs`, `inputHashes`, `engine` (worker + core logic + registry + Python executable/version), and `program` (builtin engine, or real resolved executable path + streamed executable content SHA-256 for an external CLI). A resumed run accepts a node only if all these match, declared outputs exist and every old output passes size/hash checks. It copies into the **new** run directory and verifies again. Renaming a node preserves matching; changing a branch parameter reruns that branch and affected descendants while an independent branch can reuse. `resumeFrom` from another home/profile is rejected. Replacing an external model/database in place without changing the executable is outside this mechanism: use another profile/home or clear/revalidate those runs.
+
+### Template library
+
+The library lives in the local `HELIX_HOME/studio.json`, not the built-in `templates.json`. Exported packs use this structure (up to 200 KB):
 
 ```json
 {
-  "dependencies": {
-    "dsh-plugin-helixflow": "link:/absolute/path/to/HelixFlow"
-  }
+  "schema": "helixflow.template/v1",
+  "name": "Paired association · reviewed",
+  "version": "1.2.0",
+  "description": "Scope, data preconditions and limitations; no data or secrets",
+  "graph": {"name": "Paired analysis", "nodes": [
+    {"id": "seq", "tool": "source", "dataset": "variants"},
+    {"id": "dedup", "tool": "seqkit", "inputs": {"fasta": "seq.file"}}
+  ]}
 }
 ```
 
-Also include `dsh-plugin-helixflow` in the profile's bundle list, then reload the DSH window. On Windows, use forward slashes in a `link:` path. The desktop profile used during development had the same link at `dsh-plugin-helixflow` and enabled the bundle. The package also declares a DSH bundle patch in `cordis.patch.yml`.
+Name 1–90 chars, version 1–40 `[A-Za-z0-9._+-]`, description up to 600. Saving adds a UUID version; identical version labels do not overwrite history. Packs carry only graph, explicit node parameters/layout and template metadata — no executable code, inputs, environment, credentials, approvals, results or logs. Import validates and adds a library item without switching the canvas or executing. Loading is a draft requiring save/precheck/confirmation. Delete requires confirmation. Administrators register executable paths in the target profile; templates cannot supply arbitrary argv.
 
-- Click the **double-helix icon in the left sidebar** and use the right-hand **HelixFlow** tab. Select a template or start from a blank graph.
-- To build by hand, press **＋**, search the object library, select a node, and drag from its output port to another node's input. Try **Fit view** on the four-corner control. Edit a node through its pencil or double-click. The main toolbar also has undo, redo, delete, and add.
-- To save, use the save control. Explicitly saving publishes a new revision; other windows and assistants do not see unapplied edits. Export/import is available for moving a definition between installations with the same static tool and file IDs.
-- In **Chat edit**, enter your requirement and press the action that puts it in the conversation; check the wording, then send it. Open the proposal review and compare the proposed fields when the response arrives. The proposal is not applied automatically. Chat calls read the *saved* graph; a proposal cannot overwrite unsaved local edits. A stale proposal must be discarded and generated again.
+## Built-in templates and scientific boundaries
 
-### Side-panel review details
+- **Dual-omics association**: synthetic TSV, unique sample IDs/finite values; raw/Z-score/average-rank transforms, shared-ID match, Pearson r. Demo n=5, r≈0.95692: a demonstration only, no causal claim, p-value or multiple-testing correction. Ranking common samples first is not necessarily Spearman.
+- **Protein design review**: FASTA QC and threshold on pre-existing scores; neither protein generation nor proof of folding/activity. SeqKit needs a registered executable.
+- **Computational chemistry**: Open Babel canonical SMILES and file audit, not a chemical correctness verdict.
+- **Foldseek comparison**: real registered executable + two CIF files; no bundled structural database. Empty hit files allowed. Audit is not proof of homology.
+- **Gemmi pocket distances**: real registered adapter; bundled synthetic coordinates only demonstration. No symmetry expansion or bond/catalysis inferences.
+- **Riff-Diff from-scratch design**: 8-node planning demonstration. Six Riff-Diff nodes only create `status: not_run` handoff plans/commands; they **do not invoke RFdiffusion, change structures or launch GPU jobs**. Registered theozyme PDB/config required. Run actual upstream software in a reviewed environment outside this plugin; output is not validated here.
+- **Complex-structure evidence workflow** (added in 0.3.0): deterministic QC over existing predicted protein–ligand complexes. It consumes a prediction manifest, a single-molecule reference SMILES library and per-enzyme geometry thresholds; it does not invoke Boltz-2, Chai-1, Protenix or any prediction engine, and ships no GH78/GH106 thresholds.
 
-The side panel reuses DSH's authentication and its generated tab component. It shares the saved graph with the standalone server in this repository, but the panel itself does not expose `run`, `check`, `file`, `result`, `ai`, or `paste` to the Web RPC. Those are owner-authenticated HTTP operations of the standalone server or plugin host.
+### Complex-structure evidence workflow
 
-The bridge makes the shared editing methods available only to the DSH **owner** principal on its origin. Other principals, disallowed methods, overlarge requests, and calls after unload are rejected. This is not a container or a privilege boundary against other code running as the same OS account.
+Select the built-in **Complex-structure evidence** template in the Workflow drawer (Chinese UI label begins `复合物结构证据`), register the three absolute input paths, save, precheck and confirm the run. One manifest row represents one candidate structure; any number of predictors and replicate structures per enzyme–substrate pair can share the graph.
 
-## Run the standalone workbench
+1. **Prediction manifest TSV**: required columns `sample_id`, `enzyme_id`, `substrate_id`, `predictor`, `structure_path`; optional `confidence_path`, `ligand_selector`, `ligand_chain`, `ligand_resname`, `ligand_resseq`, `replicate`, `notes`. Structures are absolute `.pdb/.cif/.mmcif` paths. Confidence sources must be explicit `.json` or `.npz` paths. `ligand_selector` is `CHAIN:RESNAME:RESSEQ` with optional `:ICODE`, or can be resolved from manifest/library ligand fields. Missing or ambiguous ligands fail rather than guessed.
+2. **Reference substrate library TSV**: required `substrate_id`, `name`, `smiles`; optional `ligand_chain`, `ligand_resname`, `ligand_resseq`. Use a single neutral/specified molecule with explicit protonation, tautomer and stereochemistry (including alpha/beta anomers). RDKit parses the reference and Gemmi reads the predicted ligand. `substrateQC` compares elements, heavy-atom connectivity reconstructed from predicted coordinates, and stereochemistry assigned from those coordinates. Only a specified reference with matching connectivity/stereo is `PASS`; unspecified reference stereo yields `REVIEW_REFERENCE_STEREO_UNSPECIFIED`, and wrong anomer yields `FAIL_STEREO_MISMATCH`. This is ligand identity/geometry QC, not a quantum-chemical or mechanistic proof.
+3. **Geometry rule JSON**: `{"schema":"helixflow.geometry-sites/v1","enzymes":{"GH78_E1":{"distances":[{"id":"d_OA","ligand_atom":"O4","protein":{"chain":"A","resname":"ASP","resseq":123,"atom":"OD1"},"min":2.4,"max":3.6,"ideal":2.8}],"angles":[],"dihedrals":[]}}}`. Distances use `ligand_atom` plus one protein atom; angle/dihedral `atoms` contain 3/4 selectors (`ligand_atom` or protein atom object with `chain`, `resname`, `resseq`, `atom`, optional `icode`). Only configured measurements are computed. A threshold must be explicitly provided to PASS; absent rules, atoms or thresholds do not pass. The researcher must confirm reaction atom roles and ranges against the relevant GH78/GH106 retaining/inverting mechanism, protonation state and literature. The engine has no baked-in catalytic rules.
+4. **Evidence nodes**: `confidenceQC` extracts finite numeric values from each candidate's JSON/NPZ, preferring `ranking_score → aggregate_score → confidence_score → iptm → ptm` by default (`preferredKeys` adjustable); arrays are summarized and missing scores are not replaced with zero. `geometryQC` evaluates only chemistry-PASS candidates. `plipQC` runs local PLIP 3.0.2 on a cleaned first-model protein/target-ligand PDB (default `timeoutSec=120`, `protonation=add`; `as_is` uses existing hydrogens) and stores parsed interaction atom pairs/type counts plus logs. PLIP desktop is Windows-compatible here via the project analysis environment. `complexIntake` validates IDs/paths and counts candidates only.
+5. **Pair-wise provisional ranking**: hard gates require chemistry `PASS`, extractable finite-primary confidence, all configured geometry `PASS`, and PLIP `OK`; anything missing/failing is excluded with explicit reasons. `selectComplex` nominates only highest-native-confidence candidates within each enzyme–substrate pair **and each predictor** (ties all kept). Across predictors, finalists are ordered by mean geometry closeness (`1 - |value-ideal|/max(|ideal-min|,|ideal-max|)` for measured passing items with `ideal`; otherwise 1) → number of PLIP interaction classes with nonzero count → within-predictor confidence percentile → predictor name lexicographic order. Predictor-name tie-break is deterministic only, flagged `tie_break_warning`, and requires human review. Total PLIP contacts are reported but are **not** a ranking key and are not binding affinity.
+6. **Outputs**: `selected.tsv` has at most one `PROVISIONAL_SELECTED` row for each pair with at least one finalist; empty is valid. `ranking.tsv` lists every candidate's gate/reason/confidence/geometry/PLIP evidence and nomination state. `report.md` summarizes unresolved pairs, exclusion categories and tie warnings. Upstream structured JSON/reports and `plip_work/` (cleaned PDB, XML, log) remain in the run directory for audit.
 
-The original browser workbench remains available for editing, running, and testing. It is the only built-in way to start a run.
+The repository's default `config.json` is portable: its local profile uses `python3` from PATH and contains no personal paths, environments or model weights. Before using the complex-evidence template, prepare Python and the required compatible packages for your machine (for example a local `.venv-analysis` with the appropriate platform builds of PLIP, RDKit, Gemmi and NumPy; versions verified on the development host were PLIP 3.0.2, RDKit 2026.09.1, Gemmi 0.7.5 and NumPy 2.4.6), then set `local.python` to that environment's absolute path. `.venv*/` is gitignored; these versions are test evidence, not an automatic installation guarantee. This pipeline audits predicted structures; it does not assert catalytic activity or replace experiment/free-energy calculations. No real user predictions or GH78/GH106 thresholds are bundled; supply the paths/rules before running.
 
-```bash
-cd HelixFlow
-node --version        # 22+ for the standalone workbench
-python3 --version     # 3.10+
-node admin.mjs check
-node --test tests/editor.test.mjs tests/bridge.test.mjs
-bash start.sh # use a Linux shell; choose HELIX_PORT if 18766 is in use
-```
+## Execution, security and limits
 
-The start script uses Node and the current workspace by default. On Linux, keep the terminal running; the page links are printed with a per-launch access code. **Do not forward that URL or listen on a public interface.** By default the workbench listens on `127.0.0.1:18766`, and HELIX_HOME defaults to `~/.helixflow`, with profiles and run folders from [config.json](config.json). `start.sh` is the Linux launcher; from Windows use `node admin.mjs check` and `node server.mjs` in PowerShell after setting up an equivalent profile, or run inside WSL.
+Graphs accept only registered built-in steps or external `argv` tools; executable registration grants the service account's privileges. Node-level sandbox, tenant RBAC, cost quota and untrusted-data isolation are absent. Default local profile uses `runs/` under the service working directory and its Node/Python; external executables may be registered in profile `executables` or via `admin.mjs exec`. SSH targets use existing user-configured profiles; host key policy applies. One active run/home, `parallel` bounds workers, `timeout` bounds an external subprocess only (not total remote/SSH runtime or full pipeline); no resource-isolated containers or automatic long-running checkpoint/restore. Cancellation is checked between dispatches; process-tree kill is best-effort and the final record must be verified. Interrupted remote service can yield `unknown`, not false success. No automatic retry policy beyond fresh-confirmed resume from matching outputs. Tool protocols and status are versioned with this package; plugin installation/profile upgrade is separate from the fixed-size library. No team template sharing service is built in; sharing means explicitly exporting and importing a pack.
 
-Open the **private link printed by the running process** on the computer where the service is. For a Windows browser, forward only the port through SSH, then open the link from that same terminal with its `#` access code intact:
+## Verification
 
 ```powershell
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18766:127.0.0.1:18766 user@SERVER
+node build.mjs
+node --check client.js
+$env:HELIX_TEST_PYTHON = 'C:\path\to\python.exe'
+node --test tests/studio.test.mjs
+node --test tests/bridge.test.mjs tests/editor.test.mjs tests/riffdiff.test.mjs
 ```
 
-Pick the **two-omics correlation** template and press **Preflight & run** (the visible button label may be in Chinese). Confirm the plan. The demo needs no network, key, or LLM: it uses the built-in inputs, Python standard-library scripts, and GNU `sort`. Its synthetic table produces five pairs with Pearson *r* = 0.95692. Read the report from the run history. The data are synthetic; they are not a scientific conclusion.
-
-The standalone server is single-user and single-workspace by default. Historic revisions, the open proposal, and runs share HELIX_HOME. Use one server per home and do not run a second standalone service on the same home as a running DSH plugin.
-
-### Using the older harness launcher
-
-From a checkout with `@deepseek-ai/dsh@0.3.0-rc.4` and `@deepseek-ai/dsh-tools@0.3.0-rc.4` installed into the plugin folder:
-
-```bash
-npm install --no-save --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.4 @deepseek-ai/dsh-tools@0.3.0-rc.4
-bash start-harness.sh
-```
-
-The launcher writes a local `cordis.yml` referencing this directory and starts DSH with a patch. It is a standalone launcher, not a duplicate of the already running DSH desktop application. Prefer the desktop sidebar when available and do not start two servers on the same HELIX_HOME. See the original Chinese [installation and operations notes](README.zh-CN.md) for details and limitations.
-
-## Model participation
-
-In plugin mode, **Chat edit** inserts a request in the DSH conversation: the assistant uses its existing model and tools according to your DSH permissions. No HelixFlow API key is required for this path.
-
-The standalone workbench can instead build a prompt for another model, or call the DeepSeek Chat Completions API to generate a JSON proposal when you explicitly set `HELIX_API_KEY`. It is a separate credential and sends your instruction and graph metadata to `api.deepseek.com`; it can incur charges. This does not start computations. The sample `example-proposal.json` exercises offline review without a model call. Real model cost, connectivity, and output quality were not tested; simulated proposals and tool calls were used for the release checks.
-
-## A minimal DSH conversation
-
-1. Open HelixFlow, select a template, and **save** it.
-2. Ask the assistant to read `helix_canvas` and describe or validate the graph. Read the returned revision; do not guess it.
-3. Ask it to submit `helix_propose` with that exact revision, a `reason`, and the full graph. A proposal is only staged: the saved graph and active runs do not change.
-4. Open **Review proposal**, inspect the differences, then apply or dismiss it. Saving the applied proposal produces a new revision and invalidates an older one.
-5. Run only through the standalone workbench's **check → confirm** flow. Check `helix_status` for node state; it does not start or cancel a job.
-
-## Workflow model and guardrails
-
-- A graph has named nodes, each a registered tool or data source. Edges bind output ports to input ports of matching declared type. Data is passed **by file**, not as inline values.
-- A graph is validated for unknown tools or parameters, malformed identifiers, missing required inputs, port type mismatch, and cycles. A saved draft may be incomplete; a proposal and a preflight require a valid complete graph.
-- Running waits for all prerequisites. Independent branches may run in parallel. Failed downstream nodes become `blocked` and independent work can continue. Runs write to new run folders; a previous output is not reused.
-- A check produces a ticket for that exact revision and profile; submitting a run still requires confirmation. A changed graph cannot reuse a stale ticket. A completed job's result can be retrieved within the workbench's size limits after hash verification.
-- **Tools are not auto-installed.** They must be executable by the service account, and real data has to be registered with `admin.mjs bind`. Fixed executable argv arrays and declared parameters are used; no arbitrary shell is exposed in a node definition. Example registrations and an SSH configuration sample are in the original notes. Check program paths and data permissions first.
-
-### Built-in templates
-
-1. **Two-omics correlation.** Takes two single-value TSV files (`sample_id` and `value`), computes intersect samples and Pearson correlation, optionally transforms input values first. No multiple-testing correction, batch correction, or causal inference.
-2. **Protein-design QC.** Applies length alphabets, IDs, and scores to FASTA candidates. It does not design proteins or prove activity.
-3. **Molecule normalization.** Uses Open Babel if registered, producing canonical SMILES and a checksum for two example inputs. Validate stereochemistry, charge, and compositions for real molecules.
-4. **Structure search.** Foldseek takes a reference and candidate CIF and reports hits; no database is bundled. The audit step checks files, not biological function.
-5. **Gemmi pocket distances.** A synthetic coordinates example if a Gemmi adapter is installed. It is not a real protein structure or a docking program. Substitute registered inputs and ligand choice for a real case.
-
-Treat the sample data and outputs as examples, not scientific evidence. The original notes include full parameter, adapter, and registry details.
-
-## Data and security boundaries
-
-- Only file paths and graph definitions live in the workspace; external tool execution uses the permissions of the account running the service. There is no container sandbox, per-node sandbox, team RBAC, or cost quota.
-- A registered program receives files in its node folder and may read anything that account can. Inputs are symlinked: only register trusted programs that do not modify inputs, and make inputs read-only when you can. Results include local paths; do not publish run logs or private records.
-- Keep API keys in environment variables and never in graph parameters, tool templates, or repository files. The private workbench access code belongs to a running process, not to a checked-in config.
-- Time limits apply to individual external processes, not the whole run. There is no graphical cancel button; investigate a failed/stalled task before retrying. The runner is a single-user hand-operated scheduler, not a HPC or job-queue system.
-- Larger or specialized jobs need an adapter, streaming, or external scheduling. If a plugin tab is missing in another DSH version or host, verify the DSH client/sidebar APIs before assuming the current UI API still applies.
-
-## Development and verification
-
-```bash
-node build.mjs                         # regenerate client.js after editing ui/ or bridge.mjs
-node --test tests/editor.test.mjs tests/bridge.test.mjs
-TEST_DSH=1 node --test tests/plugin.test.mjs
-TEST_DSH_MANIFEST=/path/to/profile/package.json node --test tests/bridge-rpc.test.mjs
-# Optional after registering real adapters/programs:
-TEST_ADAPTERS=1 node --test tests/adapters.test.mjs
-node --test tests/workflow.test.mjs     # on a Linux host with GNU sort and python3
-```
-
-See [TESTS.md](TESTS.md) for the evidence behind these instructions. The unit/editor and bridge tests were rerun on the Windows release machine. The full workflow example is a Linux design target: the Windows run failed at the GNU `sort` step, not at graph validation.
-
-## More about the design
-
-HelixFlow is a deliberately human-in-the-loop research collaboration tool rather than an autonomous lab manager. In the DSH panel the natural-language route edits a task graph; validation is structural, not a review of a proposed method's scientific validity. Use code review or a domain peer for that. We recommend explicitly checking the tool version, input schema, and output compared with the claim.
-
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [Cordis plugins](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/index.md) · [Tool definition docs](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/tool.md)
-- [DeepSeek JSON output](https://api-docs.deepseek.com/guides/json_mode/) · [Foldseek](https://github.com/steineggerlab/foldseek) · [Gemmi](https://gemmi.readthedocs.io/en/latest/mol.html) · [Open Babel](https://openbabel.org/docs/Command-line_tools/babel.html) · [SeqKit](https://bioinf.shenwei.me/seqkit/usage/)
-
-中文安装、原理、适配和限制说明见 [README.zh-CN.md](README.zh-CN.md).
+See [TESTS.md](TESTS.md) for exact recorded scope/results. Isolated temporary-home integration tests exercise real local execution, versioned template persistence, question proposals, full/partial reuse, output-digest and executable-change invalidation, cancellation records and pause/resume. They do not test live model planning, remote GPU jobs, real Riff-Diff or production research correctness.

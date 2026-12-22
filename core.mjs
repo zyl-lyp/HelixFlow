@@ -4,6 +4,7 @@ export const readJson=f=>JSON.parse(readFileSync(new URL(f,import.meta.url),'utf
 export const {tools,datasets}=readJson('registry.json')
 export const templates=readJson('templates.json')
 export const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex')
+export const PACK_SCHEMA='helixflow.template/v1'
 const safe=/^[A-Za-z][A-Za-z0-9_]{0,39}$/
 const check=(x,m)=>{if(!x)throw Error(m)}
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)
@@ -42,7 +43,10 @@ export function validate(g,loose=false){
     keys(n.inputs===undefined?{}:n.inputs,Object.keys(t.inputs));keys(n.params===undefined?{}:n.params,Object.keys(t.params||{}))
     for(let [k,s] of Object.entries(t.params||{})){
       const v=Object.hasOwn(n.params||{},k)?n.params[k]:s.default
-      check(s.choices?s.choices.includes(v):(s.decimal?Number.isFinite(v):Number.isSafeInteger(v))&&v>=s.min&&v<=s.max,n.id+' 参数超范围 '+k)
+      if(s.choices)check(s.choices.includes(v),n.id+' 参数选项无效 '+k)
+      else if(s.kind)check(typeof v==='string'&&v.length>=(s.minLength||1)&&v.length<=(s.maxLength||400)&&!/[\0\r\n]/.test(v)&&(!s.kind.includes('path')||!v.startsWith('-'))&&(!s.kind.includes('command')||/^[A-Za-z0-9_./+-]+$/.test(v)),n.id+' 参数字符串无效 '+k)
+      else if(s.checkbox)check(typeof v==='boolean',n.id+' 参数须为布尔值 '+k)
+      else check((s.decimal?Number.isFinite(v):Number.isSafeInteger(v))&&v>=s.min&&v<=s.max,n.id+' 参数超范围 '+k)
     }
     nodes.set(n.id,n)
   }
@@ -69,9 +73,28 @@ export function validate(g,loose=false){
 export function catalog(){
   return {tools:Object.fromEntries(Object.entries(tools).map(([id,{title,inputs,outputs,params,desc,cat}])=>[id,{title,desc,cat,inputs,outputs,params}])),datasets:Object.fromEntries(Object.entries(datasets).map(([id,{title,type}])=>[id,{title,type,example:datasets[id].sample!==undefined}]))}
 }
-export const brief='你是科学工作流编辑助手。只能用登记的工具和数据 ID，返回一个 json 对象 {"reason":"中文改动说明与局限","graph":{"name":"流程名","nodes":[{"id":"a","tool":"source","dataset":"rna"},{"id":"b","tool":"scale","inputs":{"table":"a.file"},"params":{"method":"rank"}}]}}。每个输入端口必须绑定到上游 id.输出端口。source 输出 file 类型由 dataset 给定。* 可接任意文件。图必须无环，ID 用字母开头的 ASCII 字母数字下划线，最多40字符。保留未要求修改的逻辑和 ID，返回完整图，省略坐标，禁止生成命令、脚本、路径。仅给出建议，不声称已执行。工具不足则返回 {"reason":"需登记的工具或数据","graph":null}。'
+export const brief='你是科学工作流编辑助手。只能用登记的工具和数据 ID，返回一个 json 对象 {"reason":"中文改动说明与局限","assumptions":["采用的推荐值及依据"],"questions":["需要用户确认的问题"],"graph":{"name":"流程名","nodes":[{"id":"a","tool":"source","dataset":"rna"},{"id":"b","tool":"scale","inputs":{"table":"a.file"},"params":{"method":"rank"}}]}}。每个输入端口必须绑定到上游 id.输出端口。source 输出 file 类型由 dataset 给定。* 可接任意文件。图必须无环，ID 用字母开头的 ASCII 字母数字下划线，最多40字符。保留未要求修改的逻辑和 ID，返回完整图，省略坐标，禁止生成命令、脚本、路径。仅给出建议，不声称已执行。参数或数据条件不明确时先解释含义、推荐值与理由；会实质改变分析结论、输入格式或资源规模的未知条件不要自行假设，返回 graph:null、空 assumptions 和 questions（最多8条）等待用户回答。其余可安全采用登记默认值的设置只列入 assumptions，不得声称已验证或已运行。工具不足则返回 {"reason":"需登记的工具或数据","graph":null}。'
 export function context(g){
   return {instructions:brief,...catalog(),current:{name:g.name,nodes:g.nodes.map(({x,y,...n})=>n)}}
+}
+const packMeta=(v,base={})=>{
+  const out={name:v.name??base.name,description:v.description??base.description??'',version:v.version??base.version??'1.0.0'}
+  check(typeof out.name==='string'&&out.name.trim()&&out.name.length<=90,'模板名称长度 1–90')
+  check(typeof out.description==='string'&&out.description.length<=600,'模板说明最多 600 字')
+  check(typeof out.version==='string'&&/^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$/.test(out.version),'版本号需为 1–40 位字母、数字或 . _ + -')
+  out.name=out.name.trim()
+  return out
+}
+// A shareable pack contains the declarative graph only; datasets, review records and run outputs stay local.
+export function makePack(graph,meta={}){
+  keys(meta,['name','description','version']);validate(graph)
+  return {schema:PACK_SCHEMA,...packMeta(meta,{name:graph.name}),graph:structuredClone(graph)}
+}
+export function parsePack(value){
+  keys(value,['schema','name','description','version','graph'])
+  check(value.schema===PACK_SCHEMA,'不是 HelixFlow 模板包（需要 schema '+PACK_SCHEMA+'）')
+  const meta=packMeta(value);validate(value.graph)
+  return {...meta,graph:structuredClone(value.graph)}
 }
 export function jobFor(graph,profile,mode,id){
   const {order}=validate(graph)

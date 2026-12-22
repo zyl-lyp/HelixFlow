@@ -1,8 +1,9 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { start } from './server.mjs'
+import { start } from './server.mjs?v=0.4.1'
 import { registerEditor } from './bridge.mjs'
 export const name='helixflow'
 export const inject=['tools','connection','webServer']
+// 0.4.1: five-region studio UI plus whole-workflow hand panning; clearer DAG editing and observable DAG runs.
 export function apply(ctx){
   const studio=start({plugin:true})
   ctx.effect(()=>()=>studio.close())

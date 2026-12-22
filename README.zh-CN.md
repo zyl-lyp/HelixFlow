@@ -1,276 +1,123 @@
-# HelixFlow 0.2.0 ｜ DeepSeek Harness 科研工作流画板
+# HelixFlow 0.4.1 ｜ DeepSeek Harness 科研工作流画板
 
-## DSH 桌面侧栏
+HelixFlow 把对话提案、可视化 DAG、预检、确定性执行、运行监控和模板复用接到同一个已保存的工作流模型上。它不是 DeepSeek 官方插件，不内置科研软件、模型权重、数据库或云端算力。基于 0.2.0 的现有实现演进；项目中途的 0.2.x 架构记录保留在 Git 历史中。
 
-打开会话，点击左下方双螺旋图标，或在右侧新标签页选择 HelixFlow。所有会话共用一张已保存画板。切换标签可保留编辑，关闭标签前请先保存或导出草稿。
+![HelixFlow 0.4.0 实际桌面界面：顶部工具栏、左侧科研节点库、中央工作流画板、右侧配置与 AI 助手、底部运行面板；当前为已保存的复合物结构证据工作流](assets/helixflow-0.4.0-five-regions.webp)
 
-1. 点底部 **＋** 搜索工具或数据。选中上游节点后，如果新节点只有一个输入且上游只有一个匹配的输出，画板会自动连线。也可从右端口拖到目标左端口。
-2. 选中后点铅笔或双击节点，在设置中修改标题、参数和输入。圆圈减号移除节点并断开关联输入，撤销可恢复。放大镜调整缩放，四角图标显示全图。
-3. 点 **对话修改**，写下需求，填入当前对话后核对并发送。收到提案后，点 **审核提案** 展开节点对照，选择应用或放弃。模型读取已保存的版本。未保存的编辑不会被提案覆盖。
-4. 右侧编辑器通过 DSH 的所有者认证读写画板。计算仍在下方介绍的独立页面预检并确认。桌面插件已启动时不要再启动第二个服务。下文独立版安装与测试记录基于 0.1.0。
+## 在 DSH 桌面端使用
 
-开发时修改 ui 目录或通信模块后执行 `node build.mjs`，再重新加载插件。发行目录已包含生成的客户端。
+打开会话，点击左下方双螺旋图标；右侧出现 **HelixFlow** 标签。所有会话共用一张已保存画板。未保存的文字/节点/参数改动只属于这个标签页的本地草稿。
 
-单用户预览版 · Ubuntu / Linux · 2026-12-20
+1. **搭图与移动整图**：底部 **＋** 搜索节点或数据。工具输出的端口类型必须与下游输入匹配；从右侧端口拖到目标左侧端口，或选中节点后在设置里选择 `上游ID.端口`。橙色圆点表示缺输入。双击/铅笔编辑参数，橡皮或节点删除可撤销，四角按钮适应全图。**移动整个工作流**：点击画布底部工具栏的四向箭头开启移动模式，拖动任意节点背景或空白处，整张工作流随指针平移；节点设置按钮仍可点击，`Esc` 退出。也可在画布获得焦点后按住空格拖动，或随时用鼠标中键拖动；平移只改视口、不改科研流程数据，也不标记未保存。点「适应窗口」恢复自动适配。
+2. **保存与查看版本**：标题旁显示「已保存 / 未保存」。保存会让已保存版本变化，编辑器历史保留旧图。若其他窗口/助手先改了图，保存会报「已保存版本发生变化」；先导出当前草稿，再关闭重开/刷新获取新版本，避免覆盖。**工作流**抽屉包含切换内置模板、改名、导出/导入草稿，以及模板库。
+3. **用自然语言改图**：打开「对话修改」，输入要求；助手有 `helix_canvas` 读取已保存的图和工具目录，有 `helix_propose` 提交整图提案，有 `helix_status` 查看运行状态。提交只是待审提案，不会自动保存或执行。回到画板的「审核提案」核对前后定义，再选择应用或放弃。提案只能基于它读取的 `rev`；图已变化时旧提案失效。
+4. **不确定的专业条件先问**：提案可带 `assumptions`（采用登记默认值所依据的说明）与 `questions`（最多 8 条、每条 600 字）。模型可以只返回 `graph:null` 与问题来等待研究人员回答；画板显示说明/问题，不把这类回复当作已批准图。模型直连才可能拿到回答后的下一轮上下文，插件不会自动替用户回答。
+5. **检查、确认、执行**：点标题右侧的 ▶ 打开「运行工作流」。选执行端 →「检查环境与运行计划」→ 查看工具解析路径、示例/登记输入、目标目录、并行度、参数 → 勾选确认 →「确认并运行」。检查只生成短期、绑定当前 `rev` 与执行端的票据；任何已保存改动或换执行端都要重新检查。未配置真实输入的工具模板会被拦下，不会悄悄用示例代替。
+6. **观察与取回**：侧栏每 2 秒读取当前运行，显示各步状态、秒数、复用标记、失败原因和产物取回。可在执行器支持时暂停/继续，或取消。历史记录可回看每次运行的步骤与错误；失败、取消和已完成的运行都可在成功保存当前版本后从侧栏重新预检并复用一致的成功产物（历史运行不自动覆盖当前画板）。运行记录只保留最近 50 条，侧栏显示最近 12 条。
 
-通过画板、Harness 对话或 DeepSeek API 构建文件驱动的多软件 DAG。使用已有的 Python、命令行程序或管理员登记的包装脚本。可在插件所在主机运行，也可通过 OpenSSH 投递到另一台 Linux 主机。源码和画板资源都在本包内，安装不需要 npm run build。不是 DeepSeek 官方插件，未内置科研工具、模型权重或数据库。
+独立 HTTP 工作台仍可用 `node server.mjs` 启动；它和桌面插件各用一个 `HELIX_HOME`，不要对同一个 home 同时启动两套服务。独立页面与侧栏使用同一套 RPC：除编辑外，`check/run/result/file/pause/cancel` 也可由所有者授权的侧栏调用；模型工具本身不能执行或取消。
 
-**先看这三项**
+### 0.4.1 新增：移动整个工作流
 
-- 只想试画板，按第 1 节。安装 Node 和 Python 后，默认示例不需要联网、密钥或 DeepSeek Harness。
-- 要让 DeepSeek Harness 参与构建，按第 2 节。浏览器开两个标签页，分别显示 Harness 和工作流画板。不要同时用独立模式启动同一工作区。
-- 要调用已有软件，按第 5–7 节。最容易的方式是在已有软件的 Ubuntu 上运行插件，Windows 只转发端口。
+工具栏最左侧的四向箭头是移动工具，激活后按钮高亮且画布顶部显示「移动整个工作流 · 按住拖动，Esc 退出」。在此模式中拖动节点主体、连线或空白处会平移整个视口；拖动过程中节点位置不变，顶部仍显示「已保存」，也不会触发节点选择或连线编辑。需要配置节点时关闭移动模式，或直接点节点右上角 ⋮。快速操作：先点一下画布使其聚焦（或拖一下节点），按住空格即可临时切换到移动手势，松开恢复；鼠标中键拖动不依赖焦点。滚轮缩放和「适应窗口」仍按原机制工作，缩放锚点或适配会保留平移后的视角直到重置。
 
-## 1　第一次打开画板
+### 0.4.0 起保留的五区域工作台
 
-假设 ZIP 已上传至服务器的 ~/Downloads。以下命令均在远程 Ubuntu 执行，Windows 命令单独标出。建议使用独立的非 root 账户和新目录。
+0.4.0 是对 0.3.0 工作台布局的重组，不改变已保存 DAG、预检、执行协议或模板格式。右侧 **HelixFlow** 标签现在明确分成五个区域，窄面板至少按 1024 px 桌面窗口设计，窗口更窄时允许滚动而不是让区域重叠：
 
-```bash
-mkdir -p ~/apps
-cd ~/apps
-unzip ~/Downloads/HelixFlow_DeepSeek_Harness_v0.1.0.zip
-cd HelixFlow
-node --version
-python3 --version
-command -v sort
-node admin.mjs check
-node --test tests/workflow.test.mjs
-bash start.sh
-```
-
-独立版要求 Node.js 22+、Python 3.10+，默认示例调用 GNU sort。首次试用推荐直接用已验证的 Node 24.24.0。看到终端打印的私人链接后保持服务运行。不要把带 # 访问码的 URL 转发给他人。在 Windows PowerShell 执行以下命令，SERVER 换成主机地址或 SSH 别名。
-
-```powershell
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18766:127.0.0.1:18766 liangyp@SERVER
-```
-
-复制 Ubuntu 终端输出的完整 http://127.0.0.1:18766/#… 到 Windows 浏览器，按回车。页面会清除地址栏的访问码并在本标签页保留会话。服务重启后使用新链接。不要公开监听 0.0.0.0。建议在 tmux 中保持进程，关闭页面不影响仍在运行的后端。
-
-**第一次成功的标准**　默认模板 → 点击右上「预检并运行」→ 看到 sort 路径、两组内置示例、目标目录、并行数及参数 →「确认运行 8 个节点」→ 右侧历史显示「完成」→ 点击该记录 → 找到汇总报告的「取回」。预期 n=5，Pearson r=0.95692，左右各一个样本未配对。数据为人工生成的两列特征，不能用来做真实生物学结论。
-
-## 2　在 DeepSeek Harness 中注册
-
-### 2.1 新建独立的插件宿主环境
-
-先用 Ctrl+C 停止独立画板，确认无运行任务。当前适配并验证的是 npm 发布的 @deepseek-ai/dsh 0.3.0-rc.4。该版本的 Node 范围是 ^24.22.3 或 >=26.13.1。普通 Node 22 可用来体验独立画板，但不足以运行该宿主版本。安装需连接 npm，可能下载数百 MB 依赖。
-
-```bash
-cd ~/apps/HelixFlow
-npm install --no-save --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.4 @deepseek-ai/dsh-tools@0.3.0-rc.4
-TEST_DSH=1 node --test tests/plugin.test.mjs
-bash start-harness.sh
-```
-
-脚本先检查配置，再生成含本机插件绝对路径的 cordis.yml，使用 dsh web --patch 加载。不修改用户的全局 Harness 配置。移动目录后重新运行脚本。已用源码安装 Harness 的用户，可将解压目录放在能解析同版本 @deepseek-ai/dsh-tools 的工作区，在插件目录执行 node patch.mjs，再在宿主仓库执行 pnpm dsh web --patch /实际绝对路径/cordis.yml --no-open。后一种布局未实测。
-
-终端应出现 registered helix_canvas / helix_propose / helix_status、私人画板链接和 Harness Web 链接。若使用默认端口，在 Windows 先停掉上一个仅转发 18766 的隧道，再执行双端口转发。
-
-```powershell
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:3080:127.0.0.1:3080 -L 127.0.0.1:18766:127.0.0.1:18766 liangyp@SERVER
-```
-
-分别打开终端打印的两个完整链接。3080 对应 Harness，18766 对应 HelixFlow。浏览器工作台是插件启动的独立页面，没有修改 Harness 核心前端。请通过 Harness 自身配置模型。先在画板点保存，再在 Harness 对话使用下面的要求。
-
-> 请调用 helix_canvas 获取当前保存的流程、工具列表和 rev。将两路 scale 的 method 改为 rank，并把 merge 的 minPairs 设置为 5。保持节点 ID 和其余输入输出不变。解释这会在配对前对各自原始样本排序，与只在共有样本内计算 Spearman 相关的差别。以返回的 rev 为 revision，通过 helix_propose 提交带 reason 和 graph 的完整 JSON 字符串。只提交提案，不调用终端运行程序。
-
-### 2.2 三个插件工具
-
-|工具|模型可见内容|允许的操作|
-|---|---|---|
-|helix_canvas|已保存的画板、端口、参数范围、数据标签、rev|读取构建上下文|
-|helix_propose|revision、proposal 字符串|校验整图并暂存一个提案|
-|helix_status|最近运行 ID 和各节点状态|查看是否成功、失败或受阻|
-
-工具自身不提供执行入口。回到画板的助手栏核对变更，点「核对前后定义」，再决定「应用提案并保存」或「放弃提案」。只有画板另行确认计算计划才会启动这套执行器。Harness 的其他终端/文件工具仍受宿主自身权限控制，请单独管理权限，勿让不可信代理改写已登记程序和服务配置。此机制不能防御拥有同账户任意代码执行权限的进程。
-
-### 2.3 画板内直接对话
-
-希望不用切换标签页，可在启动前设置专用环境变量。默认使用 DeepSeek Chat Completions 的 JSON 输出，模型名以账户实际支持为准。密钥与已有 oxo-flow、Harness 的凭据相互独立。没有读取它们的密钥库。
-
-```bash
-read -rsp 'DeepSeek API Key: ' HELIX_API_KEY
-echo
-export HELIX_API_KEY
-export HELIX_MODEL=deepseek-flash
-bash start.sh
-```
-
-在插件模式也可用同一设置再运行 bash start-harness.sh。建议使用独立低额度密钥。不要把密钥放入参数、命令模板或工作流文件。结束后执行 unset HELIX_API_KEY。开启直连后「复制请求」会变为「生成提案」。直连会将用户输入、节点定义、参数、流程名称、工具与数据标签发送到 api.deepseek.com，可能计费。文件内容和主机配置没有被自动加入请求，但不要在名称或描述中填敏感数据。
-
-未配置直连时，插件模式点击「复制请求」将需求粘贴到 Harness 对话；独立模式将生成含目录的提示词供其他模型使用。拿到纯 JSON 后点「粘贴 JSON 提案」。可直接使用包内 example-proposal.json 测试离线审核。每次仅保留一个待审提案。若保存后版本变动，旧提案需放弃并重新生成。
-
-## 3　画板操作和计算含义
-
-|操作|结果|
+| 区域 | 位置与实际功能 |
 |---|---|
-|点击模板或新建空白画板|加载草稿。更换前建议先保存，误操作可撤销|
-|添加节点|从已登记工具或数据选择，可按类别、名称检索|
-|连线|从右侧输出拖至左侧输入，也可先后点击，或在节点设置中选择上游 ID.port|
-|断开或换线|点击线或目标节点，将对应输入改为未连接或换成另一个输出|
-|编辑节点|点击节点修改标题、参数和输入。橙色圆点表示还缺输入|
-|移动、缩放与布局|拖动节点或空白处，滚轮缩放，自动布局按依赖层排列。图形位置不改变依赖|
-|保存与恢复|Ctrl+S 保存，Ctrl+Z 撤销。左侧历史保留 30 个已保存的旧版本，载入以后重新保存才生效|
-|导入与导出|顶部更多菜单导出 JSON。可跨机器复制流程定义，目标机器需要相同的工具和数据 ID|
-|运行与取回|预检后确认。最近 15 条可见，状态库保留 50 条。服务器结果目录不会自动清除|
+| 顶部工具栏 | 左侧显示已保存工作流名称、保存状态和节点摘要；右侧保留对话修改、保存以及 ▶ 运行工作流入口。 |
+| 左侧科研节点库 | 「节点 / 模板」页签切换。节点页签可按名称、类型或说明搜索，显示端口类型并可点 ＋ 加入草稿；模板页签列出内置模板和自建版本。 |
+| 中央工作流画板 | 独立滚动画布承载节点、分支与连线，可拖动节点、重新连线、选中节点；工具条保留适应窗口、放大、缩小、自动布局、撤销、重做及删除。 |
+| 右侧配置与 AI 助手 | 「AI 助手 / 节点配置」页签切换；AI 助手显示当前上下文、修改要求、快捷提示、解释参数/输入与人工协作提示；节点配置显示选中节点的参数与端口。 |
+| 底部运行面板 | 可收起的停靠栏提供「运行 / 步骤 / 日志 / 结果文件 / 资源」页签；运行页保留执行端选择、检查环境与运行计划、确认执行、最近运行列表，其他页签分别报告机器可读步骤状态、日志、产物与资源采样。 |
 
-**运行规则**　每个节点的 inputs 把目标端口指向一个上游输出。一个输出可分给多条支路，汇合节点等所有前置成功才运行。禁止环路、重复 ID、非法参数和错误端口类型。草稿允许缺输入，预检和模型提案要求完整。一个工作区同时接受一个计算任务，作业内独立节点可并行。失败的下游标记为 blocked，独立分支可以继续。每次运行使用新目录，不复用上次输出。
+「AI 助手」的填入对话按钮仍通过宿主 DSH 输入框发送请求，经人工审核后应用提案；面板中的填入动作不会自动发送或执行。底部运行面板复用原有的确认门槛与运行记录视图；尚未开始或旧版本没有上报数据时，各页签会明确显示空状态。
 
-默认模板的实际数据流：
+## 0.4.0 保留的 0.3.0 核心能力与边界
 
-```text
-rna.file  → norm1.table ─┐                 ┌ corr.summary ───┐
-                         ├ match.pairs ────┤                 ├ out.report
-prot.file → norm2.table ─┘                 └ order.pairs ────┤
-                           match.qc ─────────────────────────┘
-```
+| 目标 | 已实现 | 边界 |
+|---|---|---|
+| 自然语言建图 / 改图 | 模型读取已保存的 DAG 与登记目录；结构化提案、变更对照、人工应用；缺参数前提时可返回问题 | 文本/节点对话入口由 DSH 提供；模型质量与账户配额不保证；不声称每次都能规划任意复杂科研项目 |
+| 工具发现与注册 | 预检解析执行端的 `executable` 与说明；登记的工具协议包含输入输出类型、固定 argv、参数范围；模板可保存经人工验证的配置 | 没有自动抓取 GitHub、官方文档、自动生成成熟 adapters、安装软件或自动批准 GPU/数据库访问；仍需管理员登记和实际验证 |
+| 可视化共享模型 | 模板、画板、保存、提案、导入导出都归一到 `{name,nodes}`；每条边是 `上游 id.output → node.input`，含参数与类型校验 | 只接受登记工具，不提供任意 shell/命令模板编辑；分支由 DAG 依赖自然形成，没有通用 if/loop 控制流 |
+| 多类型节点 | 输入数据、内置确定性步骤（标准化/筛选/去重/相关/报告、底物化学与置信度抽取、催化几何、PLIP、逐对证据筛选）、外部 CLI 工具；模板包可带节点参数 | 通用 Agent、Skill、MCP、R/Shell、数据库、LLM 分析、人工审核节点尚未接入成标准执行器；它们不能假装已可运行 |
+| 服务器预检与执行 | 当前执行端解析程序、输入可用、输出根可写、有限资源/超时/无环/端口类型检查；确认后最多一个活动运行，独立节点并行；本机或现有 SSH profile | 不是 HPC 调度器；每个运行是单活动状态，尚无配额/节点级容器的完整资源隔离；SSH 中断恢复仍需人工检查远端目录 |
+| 运行控制 | 暂停不启动新节点，不冻结已运行进程；恢复继续排队；取消终止正在运行的外部进程树并取消未调度节点；取消/失败后重新预检、确认再续跑 | 内置 Python 步骤不能中途抢占；没有强制暂停在跑进程；执行端必须为当前活动服务进程；恢复不是 HPC checkpoint |
+| 复用与沉淀 | **新运行**目录内逐节点复制已校验、同内容哈希的产物；工具 ID/声明参数/输入连接与内容哈希/引擎/可执行文件内容变化会使该节点不复用，下游按输入变化逐级判断；模板库保存命名版本、说明、导出 JSON | 复用只读同一 home、同一执行端 profile 的上一运行的 `manifest.json`。不自动缓存外部模型、数据库、共享库、GPU 非确定性或网络响应；被修改/删除/路径不符的旧产物会重算。模板库满 100 个版本；不打包 approve 记录、环境、数据或产物 |
 
-要复现失败，将 match 的 minPairs 改为 50。真实交集只有 5 条，match 会报出原因，统计、排序和报告不会使用过期数据。恢复成 4 后重新运行。
+### 复用为什么安全一些、又没覆盖什么
 
-## 4　五个模板与科学边界
+每个普通节点的记录包括 `tool`、完整 `params`、`inputs` 连接、`inputHashes`（SHA-256）、worker 引擎指纹与 `program` 指纹（外部程序解析后的真实路径 + 可执行文件内容 SHA-256；内置步骤是 worker/核心登记逻辑 + Python 解释器指纹）。再次运行时验证旧记录的工具/参数/连接/输入哈希/程序指纹，确认输出端口齐全，并逐个检查旧文件大小与 SHA-256；通过后复制到**新运行**目录并再校验。改名不改变节点身份时仍可复用；改一个分支的 `method` 后该分支及受影响下游重新运行，另一路可复用。
 
-1. **双组学关联分析**。输入两份单特征 TSV，第一行为 sample_id、value，用 Tab 分隔。要求 ID 唯一、数值有限。分支支持原值、总体标准差 Z-score、平均秩。样本 ID 取交集，再算 Pearson。秩转换在合并前发生，缺失不一致时不能直接称为配对样本上的 Spearman。此模板没有多重检验、批次校正或因果推断。
-2. **蛋白设计候选复核**。输入 FASTA 和外部已有评分，按长度、标准氨基酸、ID 与分数筛选。样例阈值 80 仅为示例。v1 入选，v2 低于阈值，v3 含 X 未通过质控。它不直接生成蛋白，不代表已验证活性。可以另插 SeqKit 去重节点，需登记实际可执行程序。
-3. **计算化学分子规范化**。用 Open Babel 将两条 SMILES 转为 canonical SMILES 并计算校验值。真实项目需逐个复核分子数、手性、电荷和组分。非空输出不保证每条都成功。
-4. **结构生信 Foldseek**。需要已有 Foldseek、参考和候选 CIF。输出为无表头 query,target,evalue,bits,qcov,tcov，允许零命中。用于两文件试跑，未自动部署大型结构库。审计节点只统计文件，不能把结构同源当成功能验证。
-5. **Gemmi 口袋距离**。需要安装 Gemmi 并登记 adapters/helix-pocket。测试件为合成的 3 个 Cα 和一个配体原子，坐标距分别 3、5、7 Å。切换 4/6/8 Å 应得到 1/2/3 个残基。它不等同于 3W5N 真结构。仅处理第一模型、已指定的一个配体实例、文件原始坐标及可识别的氨基酸，遇替代构象停止。没有对称扩展、催化功能推断或氢键判断。
+只有同一执行端、同一来源运行能提供复用。将 `resumeFrom` 指定为另一个 home、另一个 profile 或不存在 ID 会被拒。模型或大数据库被原地替换而未换可执行程序文件的情况不在指纹内，对于这种运行应使用不同 profile/home 或清空旧运行目录再验证。
 
-## 5　接入已有 Ubuntu 软件
+## 模板包与版本
 
-### 方案 A　插件直接安装在计算服务器
-
-这里的 local 指启动 Node 服务的 Ubuntu 主机，浏览器仍然在 Windows。优先选择这种布局。下列命令在 HelixFlow 目录执行，路径替换为本机实际绝对路径。可以只配置需要的工具。
-
-```bash
-node admin.mjs exec local foldseek /mnt/software/foldseek/bin/foldseek
-node admin.mjs bind local reference /mnt/workspace/inputs/reference.cif
-node admin.mjs bind local candidate /mnt/workspace/inputs/candidate.cif
-node admin.mjs exec local obabel /实际环境/bin/obabel
-node admin.mjs exec local seqkit /实际环境/bin/seqkit
-node admin.mjs check
-```
-
-每次修改会备份配置。全部登记好后重启服务，保持相同的 HELIX_HOME。预检查看展开的实际路径，工具必须能以服务账户运行。不要用 sudo 启动画板。
-
-### 方案 B　从一台 Linux 工作站投递到另一台 Ubuntu
-
-在运行插件的主机配置 ~/.ssh/config 中的 lab-ubuntu。示例如下。
-
-```text
-Host lab-ubuntu
-  HostName SERVER
-  User liangyp
-  Port 22
-  IdentityFile ~/.ssh/id_ed25519
-  IdentitiesOnly yes
-```
-
-先手动连接并通过可信渠道核对主机指纹。需要密钥或 ssh-agent 允许 BatchMode。不要把私钥、密码写进工作流。随后在插件端执行：
-
-```bash
-ssh -o BatchMode=yes -o StrictHostKeyChecking=yes lab-ubuntu 'python3 --version && command -v sort'
-node admin.mjs ssh ubuntu lab-ubuntu /mnt/workspace/helixflow-runs
-node admin.mjs exec ubuntu foldseek /mnt/software/foldseek/bin/foldseek
-node admin.mjs bind ubuntu reference /mnt/workspace/inputs/reference.cif
-node admin.mjs bind ubuntu candidate /mnt/workspace/inputs/candidate.cif
-node admin.mjs check
-```
-
-重启后在顶部切换到 ubuntu。示例 config.ssh.example.json 仅供参照，避免覆盖自己的配置。插件通过 SSH 标准输入传递执行计划，远端使用 python3 -I 启动工作进程。无需在远端另开 Web 端口。脚本、已安装的工具、外部数据及大库须提前放在计算主机。不会自动同步路径或上传真实文件。SSH 连接需保持，长任务建议直接在计算端用方案 A 和 tmux。连接中断后先查服务器进程与结果目录，不要立即重复提交。
-
-### 方案 C　接入已有的 Gemmi 环境
-
-在运算主机准备一个普通可执行包装器。按实际路径替换，尤其是已有 Python 环境和脚本位置。若计算端不同，先复制 ZIP 内的 adapters/helix-pocket 到该端。
-
-```bash
-mkdir -p ~/bin
-cat > ~/bin/hf-pocket <<'SH'
-#!/bin/sh
-exec /实际环境/bin/python /实际插件目录/adapters/helix-pocket "$@"
-SH
-chmod 750 ~/bin/hf-pocket
-~/bin/hf-pocket --help
-node admin.mjs exec local pocket "$HOME/bin/hf-pocket"
-```
-
-方案 B 中的最后一条请在插件主机运行，并改为 node admin.mjs exec ubuntu pocket /home/liangyp/bin/hf-pocket。先跑合成测试件，再登记新 CIF，例如 node admin.mjs bind local myCif /mnt/workspace/inputs/3W5N.cif cif 参考复合物。在 registry.json 的 pocket.params.ligand.choices 追加人工核对的 链:组分:编号，保留合成值以兼容旧模板。重启后从节点库加入 myCif，替换 complex.file 的连接，再选择真实配体。不要把 A:LIG:101 用作真实配体编号。3W5N 需要区分催化域与非催化糖结合域，建议先在结构查看器中确认。
-
-## 6　如何注册新工具
-
-**插件允许扩展到有稳定命令行接口的软件。** 可将已有 Python、R、Conda、Apptainer、GROMACS 或 oxo-flow 流程包装为固定命令。优先单独在计算端试运行。请勿把任意 Shell、模型输出的命令或用户输入文本登记成可执行程序。
-
-以下演示把任意文件转换为换行符统计。将这个对象增加到 registry.json 的 tools 内，与其他工具同级。JSON 中注意逗号。对应程序 wc 来自 GNU coreutils。
+「模板库」中的版本是本地 `HELIX_HOME/studio.json` 的 `library` 项，不改动内置 `templates.json`。导出的是 `schema: "helixflow.template/v1"` 的自包含 JSON：
 
 ```json
-"linecount": {
-  "title": "统计换行数",
-  "cat": "通用",
-  "desc": "通过 wc 统计换行符",
-  "inputs": {"file":"*"},
-  "outputs": {"result":"text"},
-  "argv": ["wc","-l","{in.file}"],
-  "stdout": "result"
+{
+  "schema": "helixflow.template/v1",
+  "name": "配对关联分析 · 复核版",
+  "version": "1.2.0",
+  "description": "说明适用范围、数据前提、已知限制；不含原始数据或密钥",
+  "graph": {
+    "name": "配对分析",
+    "nodes": [
+      {"id": "seq", "tool": "source", "dataset": "variants"},
+      {"id": "dedup", "tool": "seqkit", "inputs": {"fasta": "seq.file"}}
+    ]
+  }
 }
 ```
 
-运行 node admin.mjs check，重启，连接任意文本输出到 linecount.file。stdout 会重定向到 result。二进制文件里的换行符统计没有记录数含义。需要多个文件时分别命名端口，程序用独立参数逐个接收。
+- 名称 1–90 字；版本号 1–40 位字母/数字/`. _ + -`；说明最多 600 字。每次保存**新增**一个带 UUID 的版本（同版本号不会覆盖旧版），删除需确认。
+- 包只传流程结构、节点显式参数/坐标和模板元数据。数据登记、profile/路径、密钥、审批与运行日志、产物不进包。接收端必须能解析同样的工具 ID、端口和输入；导入先结构校验并加入本地库，**不切换画布，不执行**。模板载入后仍是草稿，必须保存/预检/确认。
+- 旧版 `makePack/parsePack` 可复用。`templateSave/templateDelete` 对 DSH bridge 所有者开放；模板 JSON 不含可执行 argv 或任意命令，所以导入不能注入命令。
 
-|字段|使用约定|
-|---|---|
-|工具 ID、端口名、数据 ID|使用 ASCII 字母开头、数字和下划线，建议 40 字符以内|
-|inputs / outputs|按短类型标记对应。table 为指定列的 TSV，pairs 为无表头三列，其余自定义类型须在上下游完全相同。* 输入接受任意文件|
-|argv|固定的可执行程序和参数数组，支持 {in.端口}、{out.端口}、{param.参数}。外部节点通过 subprocess 启动，无 shell 管道展开|
-|params|枚举用 choices 字符串数组和 default。数字用 min、max、default，默认整数，浮点数加 decimal=true|
-|allowEmpty|允许空文件的输出端口数组。默认要求所有输出存在且非空|
-|stdout|把标准输出写到指定输出端口。否则标准输出和错误写入该节点 tool.log|
-|profiles.*.executables|同一个工具 ID 在不同计算端指向不同绝对路径|
-|profiles.*.files|同一数据 ID 在不同计算端指向不同绝对路径；内置测试数据有样例回退，正式数据务必使用新 ID|
+## 七类内置模板与科学边界
 
-新增真实数据入口示例：
+- **双组学关联分析**：内置合成 TSV；要求唯一样本 ID 与有限数值。先分别原值 / 样本 Z-score / 平均秩处理，再匹配共有 ID，Pearson r。示例 n=5、r≈0.95692，只是计算演示，不表示因果、配对统计检验或校正。对共有样本前排序也不能直接称为 Spearman。
+- **蛋白设计 · 候选复核**：FASTA 与已有评分，按长度、标准氨基酸、阈值筛选；不生成蛋白，不证明折叠/活性。SeqKit 去重需登记真实可执行程序。
+- **计算化学 · 分子规范化**：Open Babel 转 canonical SMILES 并审计文件；不自动判断化学结论正确。
+- **结构生信 · Foldseek 比对**：需登记 Foldseek 与两个 CIF；没有捆绑结构数据库；零命中允许为空结果。审计不证明功能同源。
+- **Gemmi · 口袋距离检查**：需登记适配器；自带合成坐标仅用于演示。无对称扩展/氢键/催化功能推断。
+- **Riff-Diff · 蛋白从头设计**：含 8 个节点的工作流规划演示。六个 Riff-Diff 工具只生成 `status: not_run` 的阶段交接 JSON/命令计划，**不调用 RFdiffusion、不改结构、不启动 GPU 任务**。需实际登记理论酶 PDB 与配置；按上游项目文档在独立、经审核的环境执行，结果未经本插件验证。
+- **复合物结构证据 · 底物化学 QC、催化几何、PLIP 与逐对优选**：对预测得到的蛋白–配体复合物做确定性证据整理。输入是现有 PDB/mmCIF 和显式置信度文件，不调用 Boltz-2、Chai-1、Protenix 等预测器；不内置 GH78/GH106 的残基角色或阈值，需按每个酶提供规则。详见下节。
 
-```bash
-node admin.mjs bind local batchA /mnt/workspace/inputs/batchA.fasta fasta 第一批设计序列
-node admin.mjs bind local batchScore /mnt/workspace/inputs/scores.tsv table 第一批评分
+### 用复合物模板处理 4 个预测器 × 每对 20 个结构
+
+在 **工作流** 抽屉选择「复合物结构证据 · 底物化学 QC、催化几何、PLIP 与逐对优选」，为三个数据入口登记本机绝对路径，保存后预检并确认运行。一条清单行就是一个候选结构；同一酶–底物对可以有任意个预测器/重复结构，不需要拆成多个工作流。
+
+1. **`predictionManifest`（TSV）**：必需列为 `sample_id`、`enzyme_id`、`substrate_id`、`predictor`、`structure_path`；可选 `confidence_path`、`ligand_selector`、`ligand_chain`、`ligand_resname`、`ligand_resseq`、`replicate`、`notes`。结构须为可访问的绝对路径 `.pdb/.cif/.mmcif`；置信度仅接受显式路径的 `.json` 或 `.npz`。`ligand_selector` 为 `CHAIN:RESNAME:RESSEQ` 或加 `:ICODE`；也可由清单/参考库的配体字段解析。缺失、歧义配体不会猜。
+2. **`ligandLibrary`（TSV）**：每条底物占一行，必需 `substrate_id`、`name`、`smiles`，可选 `ligand_chain`、`ligand_resname`、`ligand_resseq`。参考 SMILES 必须是单一分子并尽量明确电荷、互变异构与立体化学（如糖的 α/β）。**底物 QC** 用 RDKit 解析参考，用 Gemmi 读取预测结构中的目标配体，重建重原子连通图并与参考比较。仅当参考立体化学明确、元素组成/连接匹配且从预测 3D 坐标指认的异构 SMILES 一致时才 PASS；参考未指定立体化学返回 `REVIEW_REFERENCE_STEREO_UNSPECIFIED`，错误端基异构返回 `FAIL_STEREO_MISMATCH`，两者都不会被当作合格底物。该步骤检查的是配体化学身份与几何可实现性，不是量子化学计算或反应机理验证。
+3. **`geometrySites`（JSON）**：形如 `{"schema":"helixflow.geometry-sites/v1","enzymes":{"GH78_E1":{"distances":[{"id":"d_OA","ligand_atom":"O4","protein":{"chain":"A","resname":"ASP","resseq":123,"atom":"OD1"},"min":2.4,"max":3.6,"ideal":2.8}],"angles":[...],"dihedrals":[...]}}}`。距离从配体原子到蛋白原子；角度/二面角在 `atoms` 中依次给 3/4 个 `ligand_atom` 或蛋白原子选择器（蛋白原子字段为 `chain,resname,resseq,atom`，可带 `icode`）。只计算显式配置的测量；每个测量只有给定 `min/max` 才能判 PASS，缺少阈值或被跳过都不得进入最终推荐。阈值与原子角色须由研究者按 GH78/GH106 的保留/反转机制、已知结构/文献与质子化状态确认；不能把演示数字直接当实验结论。
+4. **独立的四条证据**：`confidenceQC` 从每个候选的 JSON/NPZ 抽取有限数值，默认优先 `ranking_score → aggregate_score → confidence_score → iptm → ptm`（可在节点参数 `preferredKeys` 按预测器实际字段调整）；大数组只计摘要，不编造主分数。`geometryQC` 对化学 PASS 的候选测距/角/二面角。`plipQC` 才运行本机 PLIP 3.0.2（由 `plipQC.timeoutSec` 默认 120 秒、`protonation=add` 默认补氢；`as_is` 使用结构已有氢），先清理第一模型中的水/替代构象并保留目标配体，再解析原始相互作用原子对/类型计数/日志。`complexIntake` 先校验清单、唯一 ID 和路径，纯计数，不评分。
+5. **逐对优选（暂定推荐）**：`selectComplex` 的硬门槛是 **化学 PASS + 置信度可抽取且主分数为有限数值 + 全部配置几何 PASS + PLIP 成功**；任意缺项/失败/非 PASS 都排除并记录原因。在每个酶–底物对、每个预测器内部按原生主置信度取最高分；并列最高都保留为提名，不把一个预测器的高分直接压过另一个预测器的不同尺度分数。跨预测器只在合格提名之间按以下顺序比较：几何贴近度（有 `ideal` 时逐指标算 `1 - |测量-ideal|/max(|ideal-min|,|ideal-max|)` 后平均；无 `ideal` 的合格指标计 1）→ PLIP 有相互作用的类别数 → 同预测器内置信度百分位 → 预测器名称字典序。最后一项仅为确定性破平局，报告会标 `tie_break_warning`；若证据完全并列应看全部提名并人工复核。PLIP 总接触数展示在结果中，但**不是**排序键，也不是结合自由能。
+6. **结果文件**：`selected.tsv` 每个有合格提名的酶–底物对给出一行 `PROVISIONAL_SELECTED`（0 或 1 行/对），`ranking.tsv` 保留全部候选的 `gate`、`reason`、置信度、几何适应度、提名/推荐状态，`report.md` 汇总未产生推荐的对、排除原因门类与并列警告。上游 `confidence.json`、`chemistry.json`、`geometry.json`、`interactions.json` 与各报告保留原始证据；PLIP XML/日志/清理后 PDB 位于运行目录的 `plip_work/`。`selected.tsv` 为空是合法结果，不伪造赢家。
+
+仓库默认的 `config.json` 是便携配置：`local` profile 使用 PATH 中的 `python3`，不绑定任何个人路径，也不随仓库分发虚拟环境或模型权重。使用复合物证据模板前，需按本机情况准备 Python 与依赖（例如创建本地 `.venv-analysis`，安装适合平台的 PLIP、RDKit、Gemmi、NumPy 等并验证版本），再把 `local.python` 改成该环境的绝对路径。`.venv*/` 已列入 `.gitignore`；校验记录中的版本是开发机实测值，不是自动安装保证。本插件只负责透明、可追溯的筛选，不替代实验或自由能计算；20 个结构/对可由现有文件逐行登记后运行，当前没有附带用户的真实预测数据，也没有预填 GH78/GH106 催化阈值。
+
+## 执行端、安全与恢复
+
+- 默认 `local` 通常 root=工作目录下的 `runs/`，可执行环境为本机 Node/Python。运行外置工具需要在 profile `executables` 或管理员 `admin.mjs exec` 中登记；程序获得服务账户的全部权限，不是每节点沙箱。没有团队 RBAC、成本配额、自动不可信数据隔离；只运行可信登记程序，谨慎控制日志/产物。
+- 用户确认前没有计算任务启动。模型工具 `helix_canvas / helix_propose / helix_status` 不提供 `run`；侧栏方法受 DSH 所有者认证。恶意页面同账户任意代码执行不在防护范围。
+- 工作流只允许文件驱动、登记过的内置步骤/外部 argv。Python/R/Shell/MCP/LLM 等任意代码执行节点**未开放**为通用节点类型；需要管理员实现并审计适配器再登记为标准工具，不能把“登记任意程序”误当成已内置这些类型。
+- 暂停：退出已派发不保证中断，已运行进程不可抢占；取消：本地向 runner 发 cancel 并等待/强杀进程树，取消后记录不再接受暂停。远程 SSH 控制报文经同一 stdin 到远端 worker；服务器重启/SSH 断开会让历史 running 变成 `unknown`，不会自动假装成功，需核对后另起运行。
+- 单次运行只有一个活动执行器，节点并行受 profile.parallel 限制；timeout 仅约束单个外部子进程，不约束全部 SSH/总流程时间；它不是容器、Nextflow/Slurm、GPU 配额或长任务断点快照系统。
+- 兼容性基线是 Node 22+、Python 3.10+，DSH 0.3.0-rc.4 宿主测试。独立 HTTP 仍可私链 `#token` 访问；每次启动只监听回环地址，不转发该私链。
+- `HELIX_API_KEY` 用于独立服务器直接请求 DeepSeek Chat Completions 的可选路径（模型/计费按账户）；DSH 侧栏模式优先借宿主模型/连接方式，不需要 HelixFlow 密钥。不要把密钥放进模板名称、版本、参数或工作流图。
+
+## 本地验证
+
+```powershell
+node build.mjs
+node --check client.js
+$env:HELIX_TEST_PYTHON = 'C:\路径\python.exe'
+node --test tests/*.test.mjs
+node --test tests/studio.test.mjs
 ```
 
-将两个新输入节点接到原来 qc 和 review 的输入，删除未用的示例节点。所有画板上的节点都会执行，包括未连入最终结果的独立分支。需要多个输出的程序，应使用受信任的包装脚本为每个输出指定路径。目录型软件可用清单作为输出并在脚本里验证目录内容。请不要把本机特有的绝对路径直接写在模型提示词中。
-
-### 如何接入已有 oxo-flow 流程
-
-先将一个已验证、固定版本的 .oxoflow 与脚本放在计算端。用包装器在当前节点独立目录准备所需相对路径、输入文件与脚本，将指定的输入复制到约定位置，调用绝对路径的 oxo-flow validate、dry-run 和 run，仅在成功后复制约定结果到 {out.result}。分别测试包装器和子工作流后再登记。当前未实现 .oxoflow 与画板 JSON 的双向转换。不要在两层同时无限放大并行数。
-
-## 7　故障、权限及限制
-
-- 运行目录默认 ~/helixflow-runs/run_时间戳_短ID/。内含各节点子目录、工具日志以及正常收尾时的 manifest.json。数据源节点对登记的文件使用符号链接，只有可信、不会改写输入的程序才可注册。建议给输入设置只读权限。结果记录包含绝对路径、摘要和部分错误文本，不要公开。
-- 取回仅支持非输入节点、单文件 ≤5 MiB，在相同执行配置下读取并比对 SHA-256。大型结果用受控的 scp 或 rsync。变更主机别名前先转存旧结果。浏览器导出的图不含数据正文、程序及模型权重。
-- HELIX_HOME 默认 ~/.helixflow，保存图、历史、提案与运行记录。不支持多个独立服务同时写同一目录。端口冲突可在启动前 export HELIX_PORT=18767，SSH 隧道两端使用相同新端口。访问码默认每次启动随机生成，保护好启动日志。
-- 单用户、单工作区，使用该账户的普通权限。没有容器沙箱、团队 RBAC 或独立资源配额。使用可信目录、已审核程序和最小权限账户。启动前审查插件源码和 npm 依赖。避免将来历不明的 registry、配置或包装脚本接入运行环境。
-- 并行上限是独立节点数。timeout 对单个外部进程生效，内置步骤、SSH 连接全程及全部节点总时长没有该限制。GPU 绑定、临时盘限制、作业队列、超长任务接管和自动恢复需外部管理。没有画板强制停止功能，失败后修订并新建一次运行。重启中断的记录显示待查。
-- 预检验证图结构、文件可读性、外部程序路径和工作目录等基本条件。不能替代软件许可、版本、Python 依赖、数据格式、磁盘容量预算及科研结果验收。环境变量仅保留部分常用项，Conda 环境建议用绝对路径包装器。大规模数据宜使用分片和流式工具，内置示例会把表读入内存。
-- 首版最多 80 节点，按文件端口连接，支持分支并行和汇合。没有任意条件循环、动态子图、Slurm 原生调度、无限格式自动转换和自动装包。任务不满足接口时先编写适配器。
-- 如果看到 SPA not built，请核对访问端口。本包画板在 18766，独立于 oxo-flow 的 18080，HTML/CSS/JS 已随包提供。
-
-## 8　更多可复制的对话提示词
-
-**规划**
-
-> 先读取 helix_canvas。请将我的需求拆成一个数据流表，逐节点列明已登记工具 ID、输入引用、输出类型、参数和验收方式。缺少工具时单列管理员需要补充的接口，不生成虚假节点。先不要提交。
-
-**优化**
-
-> 保持原数据入口和最终输出不变，分析哪些节点可以并行，哪些参数将改变科学含义。只修改可以解释的部分，保留已有节点 ID。使用最新 rev 提交 helix_propose，reason 给出风险与回退方式。不要改动主机、数据库路径或工具登记表。
-
-**排错**
-
-> 先调用 helix_status。若出现 failed 和 blocked，请找出第一个失败节点和受影响的下游，列出需要我提供的脱敏日志。区分缺数据、软件路径、参数错误和科学条件不满足。未经我确认禁止降低阈值或重新提交计算。
-
-**科研工具适配**
-
-> 我提供某个程序经验证的 --help、一个成功命令、期望文件和样例表头。为 HelixFlow 提出一个 registry.tools 条目，以及需要时的包装脚本草稿。固定程序入口，输入输出通过独立命令行参数传入，数值给范围，类别给枚举。不要使用 shell=True。生成缺输入、非零退出和空输出测试。只提供草稿，由管理员审核后安装。
-
-## 9　验证与参考
-
-开发时使用 Node 24.24.0、Python 3.12 和本地回环 SSH 测试，详见 TESTS.md。该版本按公开接口实现，宿主版本变化后需要重新验证。
-
-- [DeepSeek Harness 官方仓库](https://github.com/deepseek-ai/deepseek-harness) · [Cordis 插件](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/index.md) · [工具定义](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/tool.md)
-- [DeepSeek JSON 输出](https://api-docs.deepseek.com/guides/json_mode/) · [n8n AI Workflow Builder](https://docs.n8n.io/build/ways-of-building-workflows/ai-workflow-builder/) · [Lévin Harness](https://levinthal.design/) · [oxo-flow 画板](https://traitome.github.io/oxo-flow/latest/how-to/web-editor/)
-- [Foldseek](https://github.com/steineggerlab/foldseek) · [Gemmi](https://gemmi.readthedocs.io/en/latest/mol.html) · [3W5N](https://www.rcsb.org/structure/3W5N) · [Open Babel](https://openbabel.org/docs/Command-line_tools/babel.html) · [SeqKit](https://bioinf.shenwei.me/seqkit/usage/)
+详细断言和未覆盖项目见 [TESTS.md](TESTS.md)。`studio.test.mjs` 用临时 home 启动隔离服务，实际调用预检/运行/产物取回、模板版本、问题式提案、改名全复用、旧产物被篡改后重算、改参数部分重算、可执行文件变化失效、暂停继续和取消记录；它不启动真实模型、远程 GPU 或研究级数据。桌面侧栏另外进行了实际打开、检查环境被拦截、模板库面板渲染的检查。

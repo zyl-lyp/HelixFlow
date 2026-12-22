@@ -41,7 +41,7 @@ test('DSH Connection HTTP transport enforces ownership and origin', {skip:!manif
   source = 'https://invalid.example'
   await assert.rejects(api('init'), /HTTP 403/)
   source = origin
-  await assert.rejects(api('run'), /不支持/)
+  await assert.rejects(api('ai'), /不支持/)
   assert.deepEqual(await api('init'), {name:'init'})
   assert.equal(calls, 1)
   await plugin.dispose()
