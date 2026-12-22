@@ -1,0 +1,9 @@
+{
+  "port":18766,
+  "profiles":{
+    "local":{"label":"本机 · 进程所在主机","root":"~/helixflow-runs","python":"python3","parallel":2,"timeout":3600},
+    "ubuntu":{"label":"Ubuntu · SSH","ssh":"lab-ubuntu","root":"/mnt/workspace/helixflow-runs","python":"/usr/bin/python3","parallel":2,"timeout":7200,
+      "executables":{"sort":"/usr/bin/sort","foldseek":"/mnt/software/foldseek/bin/foldseek","seqkit":"/mnt/software/seqkit/seqkit","obabel":"/usr/bin/obabel"},
+      "files":{"reference":"/mnt/workspace/inputs/reference.cif","candidate":"/mnt/workspace/inputs/candidate.cif"}}
+  }
+}

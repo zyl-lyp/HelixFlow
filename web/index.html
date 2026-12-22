@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HelixFlow · 科研工作流</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body><header>
+<div class="brand"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#007767"/><g fill="none" stroke="white" stroke-width="2.1" stroke-linecap="round"><path d="M7 22 C11 5 23 29 27 12 M7 13 C13 31 21 3 27 21"/><path stroke="#b8f6cc" d="M12 11v4m10 4v4"/></g></svg>HelixFlow</div>
+<div class="sep"></div><input id="name" aria-label="工作流名称" maxlength="90"><span id="saved"></span>
+<div class="space"></div><select id="profile" aria-label="执行主机"></select>
+<button id="menu" title="导入、导出与版本"></button><button id="save">保存</button><button class="primary" id="run">预检并运行</button></header>
+<div id="layout"><nav></nav><main id="board">
+<div id="world"><svg id="wires" width="1" height="1"></svg><div id="cards"></div></div>
+<div class="bar top"><button id="plus" class="accent">添加节点</button><button id="templates">模板</button><i></i><button id="undo" title="撤销 Ctrl+Z"></button><button id="redo" title="重做"></button><i></i><button id="arrange">自动布局</button></div>
+<div id="guide"></div><div class="bar bottom"><button id="minus" title="缩小"></button><span id="zoom"></span><button id="more" title="放大"></button><i></i><button id="fit" title="适应窗口"></button></div>
+<div id="count"></div><div id="notice" hidden></div></main>
+<aside><div id="paneltop"></div><section id="panel"></section></aside></div>
+<dialog id="modal"></dialog><input id="upload" type="file" accept=".json" hidden>
+</body></html>

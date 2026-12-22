@@ -1,0 +1,6 @@
+{
+  "port": 18766,
+  "profiles": {
+    "local": {"label":"本机 · 进程所在主机", "root":"~/helixflow-runs", "python":"python3", "parallel":2, "timeout":3600}
+  }
+}

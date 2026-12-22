@@ -1,0 +1,13 @@
+{
+  "name":"dsh-plugin-helixflow",
+  "version":"0.2.0",
+  "type":"module",
+  "description":"Scientific workflow canvas and approval-gated DAG runner for DeepSeek Harness",
+  "main":"./plugin.mjs",
+  "exports":{".":"./plugin.mjs","./client":"./client.js","./icon":"./icon.svg","./locale/*.json":"./locale/*.json","./package.json":"./package.json"},
+  "dsh":{"bundle":{"patch":"./cordis.patch.yml"},"client":{"platform":"web","immediately":true,"inject":["@deepseek-ai/dsh-client-ui-renderer","@deepseek-ai/dsh-client-ui-sidebar-right"]}},
+  "scripts":{"build":"node build.mjs","start":"node server.mjs","test":"node --test tests/*.test.mjs","patch":"node patch.mjs"},
+  "engines":{"node":">=22"},
+  "peerDependencies":{"@deepseek-ai/dsh-tools":"0.3.0-rc.4"},
+  "peerDependenciesMeta":{"@deepseek-ai/dsh-tools":{"optional":true}}
+}

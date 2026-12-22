@@ -1,0 +1,74 @@
+{
+  "reason": "改用各自输入表内的平均秩，并要求至少 5 个共有样本。存在缺失时不等于在配对样本上重新计算秩。",
+  "graph": {
+    "name": "双组学关联分析",
+    "nodes": [
+      {
+        "id": "rna",
+        "tool": "source",
+        "dataset": "rna"
+      },
+      {
+        "id": "prot",
+        "tool": "source",
+        "dataset": "protein"
+      },
+      {
+        "id": "norm1",
+        "tool": "scale",
+        "title": "RNA 标准化",
+        "inputs": {
+          "table": "rna.file"
+        },
+        "params": {
+          "method": "rank"
+        }
+      },
+      {
+        "id": "norm2",
+        "tool": "scale",
+        "title": "蛋白标准化",
+        "inputs": {
+          "table": "prot.file"
+        },
+        "params": {
+          "method": "rank"
+        }
+      },
+      {
+        "id": "match",
+        "tool": "merge",
+        "inputs": {
+          "left": "norm1.table",
+          "right": "norm2.table"
+        },
+        "params": {
+          "minPairs": 5
+        }
+      },
+      {
+        "id": "corr",
+        "tool": "correlate",
+        "inputs": {
+          "pairs": "match.pairs"
+        }
+      },
+      {
+        "id": "order",
+        "tool": "sort",
+        "inputs": {
+          "pairs": "match.pairs"
+        }
+      },
+      {
+        "id": "out",
+        "tool": "report",
+        "inputs": {
+          "summary": "corr.summary",
+          "pairs": "order.pairs",
+          "qc": "match.qc"
+        }
+      }
+    ]
+  }
+}

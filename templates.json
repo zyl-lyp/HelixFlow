@@ -1,0 +1,179 @@
+[
+  {
+    "name": "双组学关联分析",
+    "nodes": [
+      {
+        "id": "rna",
+        "tool": "source",
+        "dataset": "rna"
+      },
+      {
+        "id": "prot",
+        "tool": "source",
+        "dataset": "protein"
+      },
+      {
+        "id": "norm1",
+        "tool": "scale",
+        "title": "RNA 标准化",
+        "inputs": {
+          "table": "rna.file"
+        }
+      },
+      {
+        "id": "norm2",
+        "tool": "scale",
+        "title": "蛋白标准化",
+        "inputs": {
+          "table": "prot.file"
+        }
+      },
+      {
+        "id": "match",
+        "tool": "merge",
+        "inputs": {
+          "left": "norm1.table",
+          "right": "norm2.table"
+        }
+      },
+      {
+        "id": "corr",
+        "tool": "correlate",
+        "inputs": {
+          "pairs": "match.pairs"
+        }
+      },
+      {
+        "id": "order",
+        "tool": "sort",
+        "inputs": {
+          "pairs": "match.pairs"
+        }
+      },
+      {
+        "id": "out",
+        "tool": "report",
+        "inputs": {
+          "summary": "corr.summary",
+          "pairs": "order.pairs",
+          "qc": "match.qc"
+        }
+      }
+    ]
+  },
+  {
+    "name": "蛋白设计 · 候选复核",
+    "nodes": [
+      {
+        "id": "seq",
+        "tool": "source",
+        "dataset": "variants"
+      },
+      {
+        "id": "score",
+        "tool": "source",
+        "dataset": "scores"
+      },
+      {
+        "id": "qc",
+        "tool": "fasta",
+        "inputs": {
+          "fasta": "seq.file"
+        }
+      },
+      {
+        "id": "review",
+        "tool": "design",
+        "inputs": {
+          "seq": "qc.clean",
+          "scores": "score.file"
+        }
+      },
+      {
+        "id": "archive",
+        "tool": "audit",
+        "inputs": {
+          "file": "review.selected"
+        }
+      }
+    ]
+  },
+  {
+    "name": "计算化学 · 分子规范化",
+    "nodes": [
+      {
+        "id": "mols",
+        "tool": "source",
+        "dataset": "molecules"
+      },
+      {
+        "id": "convert",
+        "tool": "obabel",
+        "inputs": {
+          "mols": "mols.file"
+        }
+      },
+      {
+        "id": "check",
+        "tool": "audit",
+        "inputs": {
+          "file": "convert.canonical"
+        }
+      }
+    ]
+  },
+  {
+    "name": "结构生信 · Foldseek 比对",
+    "nodes": [
+      {
+        "id": "ref",
+        "tool": "source",
+        "dataset": "reference"
+      },
+      {
+        "id": "cand",
+        "tool": "source",
+        "dataset": "candidate"
+      },
+      {
+        "id": "search",
+        "tool": "foldseek",
+        "inputs": {
+          "query": "ref.file",
+          "target": "cand.file"
+        }
+      },
+      {
+        "id": "check",
+        "tool": "audit",
+        "inputs": {
+          "file": "search.hits"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Gemmi · 口袋距离检查",
+    "nodes": [
+      {
+        "id": "complex",
+        "tool": "source",
+        "dataset": "complexDemo"
+      },
+      {
+        "id": "site",
+        "tool": "pocket",
+        "inputs": {
+          "complex": "complex.file"
+        }
+      },
+      {
+        "id": "audit",
+        "tool": "audit",
+        "inputs": {
+          "file": "site.contacts"
+        }
+      }
+    ]
+  }
+]

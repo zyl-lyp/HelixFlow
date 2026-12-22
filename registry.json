@@ -1,0 +1,308 @@
+{
+  "tools": {
+    "source": {
+      "title": "输入文件",
+      "cat": "数据",
+      "desc": "使用示例或已登记的服务器文件",
+      "inputs": {},
+      "outputs": {
+        "file": "dynamic"
+      },
+      "builtin": "source"
+    },
+    "scale": {
+      "title": "标准化丰度",
+      "cat": "多组学",
+      "desc": "单特征样本表 · Z-score 或秩转换",
+      "inputs": {
+        "table": "table"
+      },
+      "outputs": {
+        "table": "table"
+      },
+      "builtin": "scale",
+      "params": {
+        "method": {
+          "label": "转换方法",
+          "choices": [
+            "zscore",
+            "rank",
+            "raw"
+          ],
+          "default": "zscore"
+        }
+      }
+    },
+    "merge": {
+      "title": "按样本整合",
+      "cat": "多组学",
+      "desc": "根据样本 ID 取交集，报告缺失配对",
+      "inputs": {
+        "left": "table",
+        "right": "table"
+      },
+      "outputs": {
+        "pairs": "pairs",
+        "qc": "text"
+      },
+      "builtin": "merge",
+      "params": {
+        "minPairs": {
+          "label": "至少匹配样本数",
+          "min": 3,
+          "max": 1000000,
+          "default": 4
+        }
+      }
+    },
+    "correlate": {
+      "title": "相关性分析",
+      "cat": "统计",
+      "desc": "计算配对数与 Pearson r",
+      "inputs": {
+        "pairs": "pairs"
+      },
+      "outputs": {
+        "summary": "text"
+      },
+      "builtin": "correlate"
+    },
+    "sort": {
+      "title": "样本排序",
+      "cat": "通用",
+      "desc": "GNU sort · 按样本 ID 排序无表头 TSV",
+      "inputs": {
+        "pairs": "pairs"
+      },
+      "outputs": {
+        "pairs": "pairs"
+      },
+      "argv": [
+        "sort",
+        "-k1,1",
+        "{in.pairs}"
+      ],
+      "stdout": "pairs"
+    },
+    "report": {
+      "title": "汇总报告",
+      "cat": "报告",
+      "desc": "输出 Markdown 统计与配对记录",
+      "inputs": {
+        "summary": "text",
+        "qc": "text",
+        "pairs": "pairs"
+      },
+      "outputs": {
+        "report": "md"
+      },
+      "builtin": "report"
+    },
+    "audit": {
+      "title": "文件审计",
+      "cat": "通用",
+      "desc": "统计文件字节数、换行数与 SHA-256",
+      "inputs": {
+        "file": "*"
+      },
+      "outputs": {
+        "stats": "text"
+      },
+      "builtin": "audit"
+    },
+    "fasta": {
+      "title": "序列质控",
+      "cat": "蛋白设计",
+      "desc": "FASTA 长度、非标准残基检查",
+      "inputs": {
+        "fasta": "fasta"
+      },
+      "outputs": {
+        "qc": "text",
+        "clean": "fasta"
+      },
+      "builtin": "fasta",
+      "params": {
+        "minLength": {
+          "label": "最短序列长度",
+          "min": 1,
+          "max": 100000,
+          "default": 10
+        }
+      }
+    },
+    "seqkit": {
+      "title": "SeqKit 去重",
+      "cat": "蛋白设计",
+      "desc": "按序列去重，保留代表条目",
+      "inputs": {
+        "fasta": "fasta"
+      },
+      "outputs": {
+        "unique": "fasta"
+      },
+      "argv": [
+        "seqkit",
+        "rmdup",
+        "-s",
+        "-o",
+        "{out.unique}",
+        "{in.fasta}"
+      ]
+    },
+    "design": {
+      "title": "设计结果复核",
+      "cat": "蛋白设计",
+      "desc": "关联已有设计评分，筛选通过质控的序列",
+      "inputs": {
+        "seq": "fasta",
+        "scores": "table"
+      },
+      "outputs": {
+        "selected": "fasta",
+        "review": "text"
+      },
+      "builtin": "design",
+      "params": {
+        "minimum": {
+          "label": "最低评分（整数）",
+          "min": 0,
+          "max": 100,
+          "default": 80
+        }
+      }
+    },
+    "foldseek": {
+      "title": "Foldseek 结构检索",
+      "cat": "结构生信",
+      "desc": "两个已登记的单结构 CIF 文件",
+      "inputs": {
+        "query": "cif",
+        "target": "cif"
+      },
+      "outputs": {
+        "hits": "hits"
+      },
+      "argv": [
+        "foldseek",
+        "easy-search",
+        "{in.query}",
+        "{in.target}",
+        "{out.hits}",
+        "tmp",
+        "--threads",
+        "{param.threads}",
+        "--format-output",
+        "query,target,evalue,bits,qcov,tcov"
+      ],
+      "params": {
+        "threads": {
+          "label": "线程",
+          "min": 1,
+          "max": 32,
+          "default": 4
+        }
+      },
+      "allowEmpty": [
+        "hits"
+      ]
+    },
+    "obabel": {
+      "title": "Open Babel 转换",
+      "cat": "计算化学",
+      "desc": "SMILES 转为 canonical SMILES",
+      "inputs": {
+        "mols": "smi"
+      },
+      "outputs": {
+        "canonical": "smi"
+      },
+      "argv": [
+        "obabel",
+        "-ismi",
+        "{in.mols}",
+        "-ocan",
+        "-O",
+        "{out.canonical}"
+      ]
+    },
+    "pocket": {
+      "title": "Gemmi 口袋提取",
+      "cat": "结构生信",
+      "desc": "首模型 · 单个配体 · 氨基酸重原子最短距离",
+      "inputs": {
+        "complex": "cif"
+      },
+      "outputs": {
+        "contacts": "tsv"
+      },
+      "argv": [
+        "helix-pocket",
+        "{in.complex}",
+        "{out.contacts}",
+        "--ligand",
+        "{param.ligand}",
+        "--radius",
+        "{param.radius}"
+      ],
+      "params": {
+        "ligand": {
+          "label": "配体实例",
+          "choices": [
+            "A:LIG:101"
+          ],
+          "default": "A:LIG:101"
+        },
+        "radius": {
+          "label": "最大半径 (Å)",
+          "choices": [
+            "4",
+            "6",
+            "8"
+          ],
+          "default": "8"
+        }
+      }
+    }
+  },
+  "datasets": {
+    "rna": {
+      "title": "转录组丰度",
+      "type": "table",
+      "sample": "sample_id\tvalue\nS04\t7\nS02\t5\nS01\t2\nS03\t3\nS05\t10\nS06\t9\n"
+    },
+    "protein": {
+      "title": "蛋白组丰度",
+      "type": "table",
+      "sample": "sample_id\tvalue\nS05\t13\nS01\t3\nS03\t6\nS02\t8\nS04\t8\nS07\t9\n"
+    },
+    "variants": {
+      "title": "候选序列 · 示例",
+      "type": "fasta",
+      "sample": ">v1\nACDEFGHIKLMNPQ\n>v2\nACDEFGHIKLMMMNP\n>v3\nACDEXGHIKLMNPQ\n"
+    },
+    "scores": {
+      "title": "设计评分 · 示例",
+      "type": "table",
+      "sample": "sample_id\tvalue\nv1\t91\nv2\t72\nv3\t90\n"
+    },
+    "molecules": {
+      "title": "分子 · SMILES 示例",
+      "type": "smi",
+      "sample": "CCO ethanol\nCC(=O)O acetate_acid\n"
+    },
+    "reference": {
+      "title": "参考结构 CIF · 需登记",
+      "type": "cif"
+    },
+    "candidate": {
+      "title": "候选结构 CIF · 需登记",
+      "type": "cif"
+    },
+    "complexDemo": {
+      "title": "坐标测试件 · 合成",
+      "type": "cif",
+      "sample": "data_helix\nloop_\n_atom_site.group_PDB\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_entity_id\n_atom_site.label_seq_id\n_atom_site.pdbx_PDB_ins_code\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.occupancy\n_atom_site.B_iso_or_equiv\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\nATOM 1 C CA . GLY A 1 1 ? 3 0 0 1 20 1 A 1\nATOM 2 C CA . ALA A 1 2 ? 0 5 0 1 20 2 A 1\nATOM 3 C CA . LEU A 1 3 ? 0 0 7 1 20 3 A 1\nHETATM 4 C C1 . LIG B 2 . ? 0 0 0 1 20 101 A 1\n"
+    }
+  }
+}
